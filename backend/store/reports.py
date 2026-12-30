@@ -18,8 +18,10 @@ def day_range(params, default_days=1, max_days=366):
     try:
         last = date.fromisoformat(params["to"]) if params.get("to") else today
         first = date.fromisoformat(params["from"]) if params.get("from") else last - timedelta(days=default_days - 1)
-    except ValueError as error:
+    except (ValueError, OverflowError) as error:
         raise serializers.ValidationError("Choose valid dates.") from error
+    if first.year < 2000 or last.year > 2100:
+        raise serializers.ValidationError("Choose valid dates.")
     if first > last or (last - first).days > max_days:
         raise serializers.ValidationError("Choose a period of up to one year.")
     start = timezone.make_aware(datetime.combine(first, time.min))

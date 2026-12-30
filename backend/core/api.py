@@ -13,6 +13,10 @@ class Pagination(PageNumberPagination):
     max_page_size = 200
 
 
+def clean_search(request):
+    return request.query_params.get("search", "").replace("\x00", "").strip()[:60]
+
+
 class IsAdmin(BasePermission):
     def has_permission(self, request, view):
         return bool(request.user and request.user.is_authenticated and request.user.role == "admin")
@@ -51,7 +55,8 @@ def exception_handler(exc, context):
     if response is None:
         return None
     detail = getattr(exc, "detail", None)
-    code = getattr(detail, "code", None) or getattr(exc, "default_code", "error")
+    first = detail[0] if isinstance(detail, list) and detail else detail
+    code = getattr(first, "code", None) or getattr(exc, "default_code", "error")
     data = {"code": code, "message": first_message(response.data)}
     if isinstance(exc, serializers.ValidationError) and isinstance(detail, dict):
         data["fields"] = {key: first_message(value) for key, value in detail.items()}

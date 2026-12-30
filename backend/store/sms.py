@@ -1,18 +1,31 @@
-"""Sends bill links by SMS. Messages are saved first and sent after commit."""
+"""Sends bill links by SMS.
+
+Requests only save a message. The send_pending_sms command delivers them, so a
+slow provider never holds up billing.
+"""
 import logging
+from datetime import timedelta
 
 import requests
 from django.conf import settings
-from django.db import transaction
 from django.utils import timezone
+from urllib3.exceptions import MaxRetryError
 
 from core.models import PlatformSettings
-from core.tenancy import tenant_transaction
+from core.tenancy import bypass_transaction, tenant_transaction
 
 from .models import SmsMessage
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 4
+
+
+class NotSent(Exception):
+    """The message certainly did not go out."""
+
+    def __init__(self, reason, retry):
+        super().__init__(reason)
+        self.retry = retry
 
 
 def bill_url(sale):
@@ -42,30 +55,41 @@ def _send_console(message, sale):
 
 def _send_msg91(message, sale):
     """MSG91 Flow API. The DLT template uses ##shop##, ##amount## and ##link##."""
-    response = requests.post(
-        "https://control.msg91.com/api/v5/flow/",
-        headers={"authkey": settings.MSG91_AUTH_KEY},
-        json={
-            "template_id": settings.MSG91_TEMPLATE_ID,
-            "recipients": [{
-                "mobiles": f"91{message.phone}",
-                "shop": sale.shop.name[:30],
-                "amount": str(sale.total),
-                "link": bill_url(sale),
-            }],
-        },
-        timeout=8,
-    )
-    response.raise_for_status()
-    body = response.json()
-    if body.get("type") != "success":
-        raise ValueError(str(body.get("message") or "SMS provider refused the message"))
+    try:
+        response = requests.post(
+            "https://control.msg91.com/api/v5/flow/",
+            headers={"authkey": settings.MSG91_AUTH_KEY},
+            json={
+                "template_id": settings.MSG91_TEMPLATE_ID,
+                "recipients": [{
+                    "mobiles": f"91{message.phone}",
+                    "shop": sale.shop.name[:30],
+                    "amount": str(sale.total),
+                    "link": bill_url(sale),
+                }],
+            },
+            timeout=8,
+        )
+    except requests.ConnectionError as error:
+        # MaxRetryError means no connection was made. Anything else may have arrived.
+        if isinstance(error, requests.ConnectTimeout) or (error.args and isinstance(error.args[0], MaxRetryError)):
+            raise NotSent("Could not connect to the SMS provider", retry=True) from error
+        raise
+    if response.status_code == 429 or response.status_code >= 500:
+        raise NotSent(f"SMS provider error {response.status_code}", retry=True)
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    if not response.ok or not isinstance(body, dict) or body.get("type") != "success":
+        raise NotSent(f"SMS provider refused: {response.status_code} {str(body)[:120]}", retry=False)
 
 
 PROVIDERS = {"console": _send_console, "msg91": _send_msg91}
 
 
 def send_message(shop_id, message_id):
+    """Deliver one message at most once. No transaction is open during the network call."""
     with tenant_transaction(shop_id):
         message = (
             SmsMessage.objects.select_for_update(skip_locked=True, of=("self",))
@@ -75,20 +99,36 @@ def send_message(shop_id, message_id):
         )
         if message is None:
             return
+        message.status = SmsMessage.Status.SENDING
         message.attempts += 1
-        try:
-            PROVIDERS[settings.SMS_PROVIDER](message, message.sale)
-        except (requests.RequestException, ValueError, KeyError) as error:
-            logger.warning("SMS %s failed (attempt %s): %s", message.pk, message.attempts, error)
-            message.error = type(error).__name__ + ": " + str(error)[:150]
-            if message.attempts >= MAX_ATTEMPTS:
-                message.status = SmsMessage.Status.FAILED
-        else:
-            message.status = SmsMessage.Status.SENT
-            message.sent_at = timezone.now()
-            message.error = ""
+        message.save()
+    try:
+        PROVIDERS[settings.SMS_PROVIDER](message, message.sale)
+    except NotSent as error:
+        again = error.retry and message.attempts < MAX_ATTEMPTS
+        message.status = SmsMessage.Status.QUEUED if again else SmsMessage.Status.FAILED
+        message.error = str(error)[:200]
+    except Exception as error:
+        logger.exception("SMS %s may or may not have been sent", message.pk)
+        message.status = SmsMessage.Status.UNKNOWN
+        message.error = type(error).__name__
+    else:
+        message.status, message.sent_at, message.error = SmsMessage.Status.SENT, timezone.now(), ""
+    with tenant_transaction(shop_id):
         message.save()
 
 
-def send_after_commit(shop_id, message_id):
-    transaction.on_commit(lambda: send_message(shop_id, message_id), robust=True)
+def send_waiting():
+    """Send everything that is queued. Failed attempts wait longer each time."""
+    now = timezone.now()
+    with bypass_transaction():
+        # A process that stopped half-way leaves "sending" behind. Never repeat those.
+        SmsMessage.objects.filter(status="sending", created_at__lt=now - timedelta(minutes=30)).update(status="unknown")
+        rows = SmsMessage.objects.filter(status="queued", created_at__gt=now - timedelta(days=1)).order_by("pk")
+        waiting = [
+            (m.shop_id, m.pk) for m in rows[:200]
+            if m.attempts == 0 or m.created_at < now - timedelta(minutes=5 * m.attempts)
+        ]
+    for shop_id, pk in waiting:
+        send_message(shop_id, pk)
+    return len(waiting)

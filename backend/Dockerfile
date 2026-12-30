@@ -9,4 +9,4 @@ USER app
 ENV MEDIA_ROOT=/data/media CACHE_DIR=/data/cache NUM_PROXIES=1
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s CMD ["python", "-c", "import urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/api/health', headers={'Host': 'localhost', 'X-Forwarded-Proto': 'https'}))"]
-CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py seed && exec gunicorn config.wsgi -b 0.0.0.0:8000 -w ${WORKERS:-3} --threads 4 --timeout 60 --access-logfile -"]
+CMD ["sh", "-c", "python manage.py check --database default && python manage.py migrate --noinput && python manage.py seed && exec gunicorn config.wsgi -b 0.0.0.0:8000 -w ${WORKERS:-3} --threads 4 --timeout 60"]

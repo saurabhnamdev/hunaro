@@ -26,17 +26,24 @@ class LoginIPThrottle(SimpleRateThrottle):
         return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
 
 
-class LoginPhoneThrottle(SimpleRateThrottle):
-    """Counts failed attempts only, so normal use never locks an owner out."""
+class FailedLoginThrottle(SimpleRateThrottle):
+    """Counts failed attempts only, so normal use never locks an owner out.
+
+    The strict limit is per number and address together. Otherwise anybody who
+    knows an owner's number could keep them from signing in.
+    """
 
     scope = "login_phone"
+
+    def ident(self, request, phone):
+        return f"{phone}-{self.get_ident(request)}"
 
     def get_cache_key(self, request, view):
         try:
             phone = normalize_phone(request.data.get("phone"))
         except (DjangoValidationError, AttributeError):
             return None
-        return self.cache_format % {"scope": self.scope, "ident": phone}
+        return (self.cache_format % {"scope": self.scope, "ident": self.ident(request, phone)}).replace(":", "-")
 
     def throttle_success(self):
         return True  # recorded by record_failure instead
@@ -47,6 +54,15 @@ class LoginPhoneThrottle(SimpleRateThrottle):
             now = self.timer()
             history = [t for t in self.cache.get(key, []) if t > now - self.duration]
             self.cache.set(key, [now, *history], self.duration)
+
+
+class FailedLoginCeiling(FailedLoginThrottle):
+    """A much higher limit per number from all addresses, against large guessing attacks."""
+
+    scope = "login_phone_total"
+
+    def ident(self, request, phone):
+        return phone
 
 
 def session_payload(user):
@@ -84,9 +100,11 @@ class SignedOutView(APIView):
 
 
 class LoginView(SignedOutView):
-    throttle_classes = [LoginIPThrottle, LoginPhoneThrottle]
+    throttle_classes = [LoginIPThrottle, FailedLoginThrottle, FailedLoginCeiling]
 
     def post(self, request):
+        if not isinstance(request.data, dict):
+            raise serializers.ValidationError("Enter your mobile number and password.")
         password = str(request.data.get("password") or "")
         try:
             phone = normalize_phone(request.data.get("phone"))
@@ -96,7 +114,8 @@ class LoginView(SignedOutView):
         # Always hash once, so timing does not reveal which numbers exist.
         valid = check_password(password, user.password if user else _DUMMY_HASH)
         if not user or not valid:
-            LoginPhoneThrottle().record_failure(request, self)
+            FailedLoginThrottle().record_failure(request, self)
+            FailedLoginCeiling().record_failure(request, self)
             raise AuthenticationFailed("Wrong mobile number or password.", code="bad_credentials")
         check_account(user)
         return signed_in_response(user)

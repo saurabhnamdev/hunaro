@@ -31,9 +31,9 @@ services:
       db:
         condition: service_healthy
   sms:
-    # Retries SMS that could not be sent the first time.
+    # Sends bill SMS, so a slow SMS provider never holds up billing.
     <<: *api
-    command: ["sh", "-c", "while true; do sleep 120; python manage.py send_pending_sms; done"]
+    command: ["python", "manage.py", "send_pending_sms", "--loop"]
     healthcheck:
       disable: true
     depends_on:

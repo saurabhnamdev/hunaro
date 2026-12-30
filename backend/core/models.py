@@ -2,7 +2,7 @@ import uuid
 from datetime import timedelta
 
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -66,7 +66,7 @@ class Plan(models.Model):
     name = models.CharField(max_length=60, unique=True)
     description = models.CharField(max_length=200, blank=True)
     price = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
-    duration_days = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    duration_days = models.PositiveIntegerField(validators=[MinValueValidator(1), MaxValueValidator(3660)])
     sms_per_month = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
 
@@ -77,7 +77,7 @@ class Plan(models.Model):
 class PlatformSettings(models.Model):
     app_name = models.CharField(max_length=60, default="Dukaan Saathi")
     support_phone = models.CharField(max_length=20, blank=True)
-    grace_days = models.PositiveIntegerField(default=7)
+    grace_days = models.PositiveIntegerField(default=7, validators=[MaxValueValidator(90)])
     sms_enabled = models.BooleanField(default=True)
     announcement = models.CharField(max_length=300, blank=True)
 

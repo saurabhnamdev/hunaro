@@ -12,6 +12,7 @@ from core.models import Subscription
 from core.tenancy import bypass_transaction, set_bypass
 from store import sync
 from store.models import Sale, SmsMessage, StockMovement
+from store.sms import send_waiting, sms_left
 
 from .base import ClearCacheMixin, ShopFixture, line, new_id
 
@@ -118,6 +119,71 @@ class SaleTests(ClearCacheMixin, TestCase):
         self.assertTrue(all(r.get("message") for r in results[:3]))
 
 
+class ReviewedTests(ClearCacheMixin, TestCase):
+    """Cases found during review."""
+
+    def setUp(self):
+        super().setUp()
+        self.a = ShopFixture()
+
+    def test_unstorable_text_does_not_block_the_queue(self):
+        good = new_id()
+        with mock.patch.dict(sync.OPERATIONS, {"boom": (sync.SaleRefIn, mock.Mock(side_effect=ZeroDivisionError))}):
+            results = self.a.push(
+                (new_id(), "product.save", {"id": new_id(), "name": "X", "unit": "k\x00g"}),
+                (new_id(), "boom", {"id": new_id()}),
+                (new_id(), "product.save", {"id": good, "name": "Rice"}),
+            )
+        self.assertEqual([r["status"] for r in results], ["rejected", "rejected", "ok"])
+
+    def test_deleted_customer_frees_the_number(self):
+        x, y = new_id(), new_id()
+        self.a.do("customer.save", {"id": x, "name": "X", "phone": "9876543210"})
+        self.a.do("customer.save", {"id": y, "name": "Y", "phone": "9876543211"})
+        self.assertEqual(self.a.do("customer.save", {"id": y, "phone": "9876543210"})["status"], "rejected")
+        self.a.do("customer.delete", {"id": x})
+        self.assertEqual(self.a.do("customer.save", {"id": y, "phone": "9876543210"})["status"], "ok")
+        self.a.do("sale.create", self.a.sale([line()], "45.00", customer_phone="9876543210"))
+        self.assertEqual([c["id"] for c in self.a.pull()["customers"]], [y])
+
+    def test_subcategory_of_deleted_category_moves_to_top(self):
+        top, sub = new_id(), new_id()
+        self.a.do("category.save", {"id": top, "name": "Food"})
+        self.a.do("category.delete", {"id": top})
+        self.a.do("category.save", {"id": sub, "name": "Rice", "parent": top})
+        row = next(c for c in self.a.pull()["categories"] if c["id"] == sub)
+        self.assertIsNone(row["parent"])
+
+    def test_cancelling_sends_products_again(self):
+        sugar = self.a.product(opening_stock=None)
+        sale = self.a.sale([line(sugar)], "45.00")
+        self.a.do("sale.create", sale)
+        for _ in range(2):
+            version = self.a.pull()["version"]
+            self.a.do("sale.cancel", {"id": sale["id"]})
+            changes = self.a.pull(version)
+            self.assertEqual([p["id"] for p in changes["products"]], [sugar])
+            self.assertEqual(changes["sales"][0]["status"], "cancelled")
+
+    def test_old_cancelled_bill_reaches_other_devices(self):
+        old = (timezone.now() - timedelta(days=35)).isoformat()
+        sale = {**self.a.sale([line()], "45.00"), "sold_at": old}
+        self.a.do("sale.create", sale)
+        version = self.a.pull()["version"]
+        self.a.do("sale.cancel", {"id": sale["id"]})
+        self.assertEqual(len(self.a.pull(version)["sales"]), 1)
+        self.assertEqual(self.a.pull(0)["sales"], [])
+
+    def test_bad_requests_are_400(self):
+        get = self.a.client.get
+        self.assertEqual(get("/api/shop/sales?search=%00").status_code, 200)
+        self.assertEqual(get("/api/shop/reports/sales?to=9999-12-31").status_code, 400)
+        self.assertEqual(get("/api/shop/sales?to=0001-01-02").status_code, 400)
+        bad = self.a.client.patch("/api/shop/profile", {"google_review_url": "https://["}, format="json")
+        self.assertEqual(bad.status_code, 400)
+        self.assertEqual(self.a.push(device=new_id(), expect=400)["code"], "unknown_device")
+
+
 class CatalogTests(ClearCacheMixin, TestCase):
     def setUp(self):
         super().setUp()
@@ -189,16 +255,17 @@ class SmsTests(ClearCacheMixin, TestCase):
         self.a.do("sale.create", self.sale)
 
     def send(self, phone="9876543210"):
-        with self.captureOnCommitCallbacks(execute=True):
-            return self.a.do("sms.send", {"sale": self.sale["id"], "phone": phone})
+        return self.a.do("sms.send", {"sale": self.sale["id"], "phone": phone})
 
     def message(self):
         set_bypass()
         return SmsMessage.objects.latest("id")
 
-    def test_sms_is_sent_after_commit(self):
+    def test_request_only_queues_and_worker_sends(self):
+        self.assertEqual(self.send()["status"], "ok")
+        self.assertEqual(self.message().status, "queued")
         with self.assertLogs("store.sms") as logs:
-            self.assertEqual(self.send()["status"], "ok")
+            send_waiting()
         self.assertIn(f"https://bills.example.test/b/{self.sale['share_token']}", logs.output[0])
         self.assertEqual(self.message().status, "sent")
 
@@ -215,18 +282,47 @@ class SmsTests(ClearCacheMixin, TestCase):
     def test_switched_off(self):
         self.assertEqual(self.send()["code"], "sms_off")
 
-    @override_settings(SMS_PROVIDER="msg91", MSG91_AUTH_KEY="k", MSG91_TEMPLATE_ID="t")
-    def test_msg91_request_and_retry(self):
-        from store.sms import send_message
+    def msg91(self, **behaviour):
+        with override_settings(SMS_PROVIDER="msg91", MSG91_AUTH_KEY="k", MSG91_TEMPLATE_ID="t"):
+            with mock.patch("store.sms.requests.post", **behaviour) as post:
+                send_waiting()
+        return post
 
-        with mock.patch("store.sms.requests.post", side_effect=requests.Timeout):
-            self.send()
-        self.assertEqual((self.message().status, self.message().attempts), ("queued", 1))
-        with mock.patch("store.sms.requests.post") as post:
-            post.return_value.json.return_value = {"type": "success"}
-            send_message(self.a.shop.pk, self.message().pk)
+    @staticmethod
+    def reply(status, body):
+        return {"return_value": mock.Mock(status_code=status, ok=status < 400, json=lambda: body)}
+
+    def test_msg91_success(self):
+        self.send()
+        post = self.msg91(**self.reply(200, {"type": "success"}))
         self.assertEqual(post.call_args.kwargs["json"]["recipients"][0]["mobiles"], "919876543210")
         self.assertEqual(self.message().status, "sent")
+
+    def test_no_answer_is_never_repeated_and_is_counted(self):
+        self.send()
+        before = sms_left(self.a.shop)
+        self.msg91(side_effect=requests.ReadTimeout)
+        self.assertEqual(self.message().status, "unknown")
+        self.assertEqual(self.msg91(side_effect=requests.ReadTimeout).call_count, 0)
+        set_bypass()
+        self.assertEqual(sms_left(self.a.shop), before)
+
+    def test_connection_failure_is_retried_later(self):
+        self.send()
+        self.msg91(side_effect=requests.ConnectTimeout)
+        self.assertEqual((self.message().status, self.message().attempts), ("queued", 1))
+        self.assertEqual(self.msg91(side_effect=requests.ConnectTimeout).call_count, 0)  # waits first
+        SmsMessage.objects.update(created_at=timezone.now() - timedelta(minutes=6))
+        self.msg91(**self.reply(200, {"type": "success"}))
+        self.assertEqual(self.message().status, "sent")
+
+    def test_strange_replies_do_not_stop_other_messages(self):
+        for _ in range(2):
+            self.send()
+        self.assertEqual(self.msg91(**self.reply(200, ["odd"])).call_count, 2)
+        self.assertEqual(self.message().status, "failed")
+        set_bypass()
+        self.assertEqual(sms_left(self.a.shop), 5)
 
 
 class ConcurrencyTests(ClearCacheMixin, TransactionTestCase):

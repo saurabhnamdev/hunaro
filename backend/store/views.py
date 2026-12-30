@@ -1,8 +1,10 @@
+import hashlib
 import re
 import uuid
 from io import BytesIO
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
@@ -15,9 +17,9 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from core.api import IsOwner, Pagination
+from core.api import IsOwner, Pagination, clean_search
 from core.models import TemplateCategory, TemplateProduct
-from core.serializers import ShopProfileSerializer
+from core.serializers import PROFILE_FIELDS, ShopProfileSerializer
 from core.tenancy import set_bypass, set_tenant
 
 from . import reports
@@ -152,7 +154,7 @@ class SaleListView(ShopView):
         if request.query_params.get("from") or request.query_params.get("to"):
             _, _, start, end = reports.day_range(request.query_params, default_days=366)
             sales = sales.filter(sold_at__gte=start, sold_at__lt=end)
-        search = request.query_params.get("search", "").strip()[:60]
+        search = clean_search(request)
         if search:
             sales = sales.filter(
                 Q(number__icontains=search) | Q(customer_name__icontains=search) | Q(customer_phone__contains=search)
@@ -168,7 +170,14 @@ class SaleDetailView(ShopView):
 
 
 def pdf_response(sale, shop):
-    response = HttpResponse(render_bill(sale, shop), content_type="application/pdf")
+    # Making a long bill takes seconds, so keep it until the bill or shop details change.
+    facts = [sale.pk, sale.version, sale.number, sale.customer_phone, *(getattr(shop, f) for f in PROFILE_FIELDS)]
+    key = "pdf-" + hashlib.sha256(repr(facts).encode()).hexdigest()
+    content = cache.get(key)
+    if content is None:
+        content = render_bill(sale, shop)
+        cache.set(key, content, 24 * 3600)
+    response = HttpResponse(content, content_type="application/pdf")
     response["Content-Disposition"] = f'attachment; filename="bill-{sale.number}.pdf"'
     response["Cache-Control"] = "private, no-store"
     return response

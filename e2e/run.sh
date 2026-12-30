@@ -16,12 +16,13 @@ cd backend
 .venv/bin/python manage.py seed_demo >/dev/null
 # DEBUG serves uploaded photos here; Caddy does that in production.
 .venv/bin/gunicorn config.wsgi -b 127.0.0.1:8300 -w 4 >../e2e/output/server.log 2>&1 & BACK=$!
+.venv/bin/python manage.py send_pending_sms --loop >../e2e/output/sms.log 2>&1 & SMS=$!
 cd ..
 node e2e/serve.mjs 4300 8300 & FRONT=$!
-trap 'kill $BACK $FRONT 2>/dev/null' EXIT INT TERM
+trap 'kill $SMS $BACK $FRONT 2>/dev/null' EXIT INT TERM
 for _ in $(seq 40); do curl -sf http://localhost:4300/api/health >/dev/null && break; sleep 0.25; done
 pids=""
-for name in ${*:-onboarding offline two-phones}; do timeout 80 node "e2e/$name.mjs" & pids="$pids $!"; done
+for name in ${*:-onboarding offline two-phones voice-scan}; do timeout 80 node "e2e/$name.mjs" & pids="$pids $!"; done
 status=0
 for pid in $pids; do wait "$pid" || status=1; done
 grep -E "Internal Server Error|Traceback" e2e/output/server.log && status=1

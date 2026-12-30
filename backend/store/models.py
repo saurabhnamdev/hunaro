@@ -89,7 +89,11 @@ class Customer(SyncedModel):
 
     class Meta:
         indexes = [models.Index(fields=["shop", "version"], name="customer_sync")]
-        constraints = [models.UniqueConstraint(fields=["shop", "phone"], name="uniq_customer_phone")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["shop", "phone"], condition=models.Q(deleted=False), name="uniq_customer_phone"
+            )
+        ]
 
 
 class Sale(SyncedModel):
@@ -197,8 +201,11 @@ class SyncOp(TenantModel):
 class SmsMessage(TenantModel):
     class Status(models.TextChoices):
         QUEUED = "queued"
+        SENDING = "sending"
         SENT = "sent"
         FAILED = "failed"
+        # The provider did not answer in time. It may have been sent, so it is not repeated.
+        UNKNOWN = "unknown"
 
     sale = models.ForeignKey(Sale, models.CASCADE, related_name="sms")
     phone = models.CharField(max_length=10)

@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from store.models import Product, Sale
 
-from .api import IsAdmin, Pagination
+from .api import IsAdmin, Pagination, clean_search
 from .models import (
     ActivityLog,
     Plan,
@@ -157,7 +157,7 @@ class ShopViewSet(
     def get_queryset(self):
         rows = shops_with_status().order_by("-created_at")
         params = self.request.query_params
-        search = params.get("search", "").strip()[:60]
+        search = clean_search(self.request)
         if search:
             rows = rows.filter(
                 Q(name__icontains=search) | Q(owner__name__icontains=search)

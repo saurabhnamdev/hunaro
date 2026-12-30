@@ -10,6 +10,7 @@ from store.sync import copy_template_categories
 SHOPS = [
     ("Gupta Kirana Store", "Grocery / Kirana", "Ramesh Gupta", "9811100001", "Pune"),
     ("City Medical", "Medical Store", "Asha Patil", "9811100002", "Nashik"),
+    ("New Fashion", "Clothing", "Imran Khan", "9811100003", "Bhopal"),
 ]
 PASSWORD = "demo-shop-2026"  # noqa: S105 - refused outside development
 
@@ -32,4 +33,4 @@ class Command(BaseCommand):
             User.objects.create_user(phone, PASSWORD, name=owner, role="owner", shop=shop)
             copy_template_categories(shop)
             Subscription.start(shop, Plan.objects.get(name="Yearly"))
-        self.stdout.write(f"Super Admin 9800000000, shops 9811100001 and 9811100002. Password: {PASSWORD}")
+        self.stdout.write(f"Super Admin 9800000000, shops 9811100001 to 9811100003. Password: {PASSWORD}")

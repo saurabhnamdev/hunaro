@@ -64,7 +64,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 APPEND_SLASH = False
 
 DATABASES = {
-    "default": dj_database_url.parse(env("DATABASE_URL", required=True), conn_max_age=60)
+    "default": dj_database_url.parse(env("DATABASE_URL", required=True), conn_max_age=60, conn_health_checks=True)
 }
 # Tenant isolation depends on this: the current shop is set per transaction.
 DATABASES["default"]["ATOMIC_REQUESTS"] = True
@@ -111,8 +111,9 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login_ip": env("THROTTLE_LOGIN_IP", "30/min"),
         "login_phone": env("THROTTLE_LOGIN_PHONE", "10/hour"),
+        "login_phone_total": env("THROTTLE_LOGIN_PHONE_TOTAL", "200/hour"),
         "public_bill": env("THROTTLE_PUBLIC", "60/min"),
-        "public_pdf": env("THROTTLE_PUBLIC_PDF", "20/min"),
+        "public_pdf": env("THROTTLE_PUBLIC_PDF", "10/min"),
     },
     # Caddy sits in front in production, so the client address is one hop back.
     "NUM_PROXIES": int(env("NUM_PROXIES", "0")),

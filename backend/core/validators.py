@@ -21,7 +21,10 @@ def normalize_phone(value):
 
 
 def validate_google_review_url(value):
-    parts = urlsplit(value)
+    try:
+        parts = urlsplit(value)
+    except ValueError as error:
+        raise ValidationError("This link is not valid.") from error
     if parts.scheme != "https" or not _REVIEW_HOSTS.match((parts.hostname or "").lower()):
         raise ValidationError("Paste the review link copied from Google (it starts with https://).")
     if parts.username or parts.password:

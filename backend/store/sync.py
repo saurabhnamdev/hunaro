@@ -4,7 +4,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import DatabaseError, IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, InterfaceError, OperationalError, transaction
 from django.db.models import F
 from django.utils import timezone
 from rest_framework import serializers
@@ -65,6 +65,15 @@ def rupees(value):
 
 # ---- Input validation -------------------------------------------------------
 
+
+
+class NameField(serializers.CharField):
+    """One line of text."""
+
+    def to_internal_value(self, data):
+        return " ".join(super().to_internal_value(data).split())
+
+
 MONEY = {"max_digits": 12, "decimal_places": 2, "min_value": Decimal(0)}
 # Up to 99,99,999.999, which keeps every total inside its database column.
 QTY = {"max_digits": 10, "decimal_places": 3}
@@ -73,8 +82,8 @@ QTY = {"max_digits": 10, "decimal_places": 3}
 class CategoryIn(serializers.Serializer):
     id = serializers.UUIDField()
     parent = serializers.UUIDField(allow_null=True, required=False)
-    name = serializers.CharField(max_length=80, required=False)
-    name_hi = serializers.CharField(max_length=80, allow_blank=True, required=False)
+    name = NameField(max_length=80, required=False)
+    name_hi = NameField(max_length=80, allow_blank=True, required=False)
     icon = serializers.CharField(max_length=8, allow_blank=True, required=False)
     sort = serializers.IntegerField(required=False, min_value=0, max_value=1_000_000)
 
@@ -82,8 +91,8 @@ class CategoryIn(serializers.Serializer):
 class ProductIn(serializers.Serializer):
     id = serializers.UUIDField()
     category = serializers.UUIDField(allow_null=True, required=False)
-    name = serializers.CharField(max_length=120, required=False)
-    name_hi = serializers.CharField(max_length=120, allow_blank=True, required=False)
+    name = NameField(max_length=120, required=False)
+    name_hi = NameField(max_length=120, allow_blank=True, required=False)
     unit = serializers.ChoiceField(choices=UNITS, required=False)
     barcode = serializers.CharField(max_length=40, allow_blank=True, required=False)
     purchase_price = serializers.DecimalField(**MONEY, allow_null=True, required=False)
@@ -112,13 +121,13 @@ class StockIn(serializers.Serializer):
 
 class CustomerIn(serializers.Serializer):
     id = serializers.UUIDField()
-    name = serializers.CharField(max_length=120, allow_blank=True, required=False, default="")
+    name = NameField(max_length=120, allow_blank=True, required=False, default="")
     phone = PhoneField()
 
 
 class SaleItemIn(serializers.Serializer):
     product = serializers.UUIDField(allow_null=True, required=False, default=None)
-    name = serializers.CharField(max_length=120)
+    name = NameField(max_length=120)
     unit = serializers.ChoiceField(choices=UNITS, default="pcs")
     qty = serializers.DecimalField(**QTY, min_value=Decimal("0.001"))
     price = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal(0))
@@ -132,7 +141,7 @@ class SaleIn(serializers.Serializer):
     number = serializers.RegexField(r"^\d{4}-[A-Z]{1,3}-\d{5,6}$")
     share_token = serializers.RegexField(r"^[A-Za-z0-9_-]{22,43}$")
     sold_at = serializers.DateTimeField()
-    customer_name = serializers.CharField(max_length=120, allow_blank=True, default="")
+    customer_name = NameField(max_length=120, allow_blank=True, default="")
     customer_phone = PhoneField(allow_blank=True, default="")
     discount_type = serializers.ChoiceField(choices=["amount", "percent"], default="amount")
     discount_value = serializers.DecimalField(**MONEY, default=Decimal(0))
@@ -190,6 +199,8 @@ def save_category(ctx, data):
     if "parent" in data:
         parent_id = data.pop("parent")
         parent = _own(Category, shop, parent_id, "The main category no longer exists.") if parent_id else None
+        if parent and parent.deleted:
+            parent = None  # deleted on another phone; keep the subcategory visible
         if parent and (parent.pk == row.pk or parent.parent_id):
             raise Rejected("A subcategory cannot contain another category.")
         if parent and Category.objects.filter(shop=shop, parent=row, deleted=False).exists():
@@ -256,8 +267,8 @@ def save_customer(ctx, data):
     """Customers are unique by phone, even if two phones added the same person."""
     shop = ctx["shop"]
     row = Customer.objects.filter(shop=shop, pk=data["id"]).first()
-    same_phone = Customer.objects.filter(shop=shop, phone=data["phone"]).first()
-    if row and same_phone and row.pk != same_phone.pk:
+    same_phone = Customer.objects.filter(shop=shop, phone=data["phone"]).order_by("deleted").first()
+    if row and same_phone and row.pk != same_phone.pk and not same_phone.deleted:
         raise Rejected("Another customer already has this mobile number.")
     is_new = not (row or same_phone)
     row = row or same_phone or Customer(id=data["id"], shop=shop)
@@ -329,7 +340,9 @@ def create_sale(ctx, data):
 
     customer = None
     if data["customer_phone"]:
-        customer = Customer.objects.filter(shop=shop, phone=data["customer_phone"]).first()
+        customer = (
+            Customer.objects.filter(shop=shop, phone=data["customer_phone"]).order_by("deleted").first()
+        )
         name = data["customer_name"]
         if customer is None:
             customer = Customer.objects.create(
@@ -371,7 +384,12 @@ def create_sale(ctx, data):
 def cancel_sale(ctx, data):
     shop, version = ctx["shop"], ctx["version"]
     sale = _own(Sale, shop, data["id"], "This bill was not found.")
+    # Devices guess the new stock at once. Sending every product again corrects a wrong guess,
+    # for example when the item was not being counted at the time of the sale.
+    Product.objects.filter(shop=shop, pk__in=sale.items.values("product")).update(version=version)
     if sale.status == Sale.Status.CANCELLED:
+        sale.version = version
+        sale.save(update_fields=["version"])
         return
     now = timezone.now()
     sale.status, sale.cancelled_at, sale.version = Sale.Status.CANCELLED, now, version
@@ -381,7 +399,7 @@ def cancel_sale(ctx, data):
 
 
 def queue_sms(ctx, data):
-    from .sms import send_after_commit, sms_available, sms_left
+    from .sms import sms_available, sms_left
 
     shop = ctx["shop"]
     sale = _own(Sale, shop, data["sale"], "This bill was not found.")
@@ -391,8 +409,7 @@ def queue_sms(ctx, data):
         raise Rejected("This month's SMS are finished. Share by WhatsApp instead.", "sms_limit")
     if SmsMessage.objects.filter(shop=shop, sale=sale).count() >= MAX_SMS_PER_BILL:
         raise Rejected("This bill was already sent 3 times.", "sms_repeat")
-    message = SmsMessage.objects.create(shop=shop, sale=sale, phone=data["phone"])
-    send_after_commit(shop.pk, message.pk)
+    SmsMessage.objects.create(shop=shop, sale=sale, phone=data["phone"])
 
 
 OPERATIONS = {
@@ -418,6 +435,11 @@ class OpIn(serializers.Serializer):
 class PushIn(serializers.Serializer):
     device = serializers.UUIDField()
     ops = OpIn(many=True, max_length=50)
+
+
+def storable(text):
+    """Drop characters PostgreSQL cannot store."""
+    return text.replace("\x00", "").encode("utf-8", "ignore").decode()
 
 
 def apply_operation(shop, device, op):
@@ -448,11 +470,17 @@ def apply_operation(shop, device, op):
         logger.exception("Operation %s (%s) conflicts with existing data", op["id"], op["type"])
         result = {"status": "rejected", "code": "conflict", "message": "This entry clashes with existing data."}
     except DatabaseError as error:
-        # Value problems are permanent. Connection problems must be retried.
-        if getattr(getattr(error, "__cause__", None), "sqlstate", None) not in {"22003", "22001", "22021"}:
+        # Connection problems and deadlocks must be retried. Value problems are permanent.
+        if isinstance(error, (OperationalError, InterfaceError)):
             raise
         logger.exception("Operation %s (%s) has an unusable value", op["id"], op["type"])
         result = {"status": "rejected", "code": "invalid", "message": "One of the values is not valid."}
+    except Exception:
+        # A fault in one operation must not block everything queued behind it.
+        logger.exception("Operation %s (%s) failed", op["id"], op["type"])
+        result = {"status": "rejected", "code": "error", "message": "Something went wrong. Please try again."}
+    if "message" in result:
+        result["message"] = storable(result["message"])
     SyncOp.objects.create(shop=shop, device=device, op_id=op["id"], type=op["type"], result=result)
     return result
 
@@ -527,18 +555,20 @@ class SaleOut(serializers.ModelSerializer):
 
 def changes_since(shop, since):
     """Rows changed after a version, in pages that never split one version."""
-    recent = timezone.now() - timedelta(days=PULL_SALES_DAYS)
     sources = {
         "categories": (Category.objects.filter(shop=shop), CategoryOut),
         "products": (Product.objects.filter(shop=shop), ProductOut),
         "customers": (Customer.objects.filter(shop=shop), CustomerOut),
         "sales": (
-            Sale.objects.filter(shop=shop, sold_at__gte=recent).prefetch_related("items"), SaleOut,
+            Sale.objects.filter(shop=shop).prefetch_related("items"), SaleOut,
         ),
     }
     # Read the counter first: anything committed later is picked up next time.
     cursor = ShopState.objects.get(shop=shop).version
     if since == 0:
+        # A first download needs only recent bills. Later changes to older ones are still sent.
+        rows, out = sources["sales"]
+        sources["sales"] = (rows.filter(sold_at__gte=timezone.now() - timedelta(days=PULL_SALES_DAYS)), out)
         sources = {
             key: (rows.filter(deleted=False), out) for key, (rows, out) in sources.items()
         }
@@ -571,6 +601,7 @@ def shop_summary(shop):
     platform = PlatformSettings.load()
     return {
         "shop": ShopProfileSerializer(shop).data,
+        "now": timezone.now(),
         "access": shop.access(),
         "sms": {"available": sms_available(), "left": sms_left(shop)},
         "app": {

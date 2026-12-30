@@ -34,6 +34,12 @@ class AuthTests(ClearCacheMixin, TestCase):
         for _ in range(10):
             self.assertEqual(self.login("wrong").status_code, 401)
         self.assertEqual(self.login().status_code, 429)
+        # The owner, on another connection, is not locked out by somebody else's guesses.
+        elsewhere = self.client.post(
+            "/api/auth/login", {"phone": self.a.phone, "password": PASSWORD}, format="json", REMOTE_ADDR="10.9.8.7"
+        )
+        self.assertEqual(elsewhere.status_code, 200)
+        self.assertEqual(self.client.post("/api/auth/login", [1], format="json").status_code, 400)
         other = ShopFixture()
         self.assertTrue(other.client)
 
@@ -146,6 +152,8 @@ class AdminTests(ClearCacheMixin, TestCase):
         self.assertEqual(self.client.delete(f"/api/admin/shop-types/{new.data['id']}").status_code, 204)
 
     def test_settings_and_activity(self):
+        too_long = self.client.patch("/api/admin/settings", {"grace_days": 9999999}, format="json")
+        self.assertEqual(too_long.status_code, 400)
         self.client.patch("/api/admin/settings", {"app_name": "My App"}, format="json")
         self.assertEqual(APIClient().get("/api/info").data["name"], "My App")
         self.assertEqual(self.client.get("/api/admin/activity").data["results"][0]["action"], "Settings changed")

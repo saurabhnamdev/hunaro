@@ -112,6 +112,18 @@ class PublicBillTests(ClearCacheMixin, TestCase):
         for token in ("x", "a" * 32, "a" * 50):
             self.assertEqual(APIClient().get(f"/api/public/bills/{token}").status_code, 404)
 
+    def test_pdf_in_every_script(self):
+        names = ["அரிசி", "চাল", "ચોખા", "ਚਾਵਲ", "బియ్యం", "ಅಕ್ಕಿ", "അരി", "ଚାଉଳ", "چاول", "🍎", "a\nb\n" * 20]
+        sale = self.a.sale([line(name=name) for name in names], "495.00")
+        self.assertEqual(self.a.do("sale.create", sale)["status"], "ok")
+        response = APIClient().get(f"/api/public/bills/{sale['share_token']}/pdf")
+        reader = PdfReader(BytesIO(response.content))
+        text = "".join(page.extract_text() for page in reader.pages)
+        self.assertIn("Item 10", text)  # an emoji-only name still shows a line
+        fonts = {str(f.get_object()["/BaseFont"]) for p in reader.pages for f in p["/Resources"]["/Font"].values()}
+        for script in ["Tamil", "Bengali", "Gujarati", "Gurmukhi", "Telugu", "Kannada", "Malayalam", "Oriya", "Arabic"]:
+            self.assertTrue(any(f"NotoSans{script}" in name for name in fonts), (script, fonts))
+
     def test_pdf_with_hindi(self):
         response = APIClient().get(f"{self.url}/pdf")
         self.assertEqual(response["Content-Type"], "application/pdf")
