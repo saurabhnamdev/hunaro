@@ -1,0 +1,18 @@
+# Development database only. Start with: docker compose -f docker-compose.dev.yml up -d
+name: shopapp-dev
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: dev-superuser
+      APP_DB_PASSWORD: shopapp-dev
+    ports: ["127.0.0.1:55432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "shopapp"]
+      interval: 3s
+      retries: 20
+volumes:
+  pgdata:

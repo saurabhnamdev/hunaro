@@ -1,0 +1,4 @@
+-r requirements.txt
+pypdf>=5
+ruff>=0.8
+tblib>=3

@@ -1,0 +1,495 @@
+# Ready-made shop types, categories and products.
+# = Shop type | Hindi | icon
+# Category | Hindi | icon
+# > Subcategory | Hindi
+# - Product | Hindi | unit      (belongs to the category or subcategory above it)
+
+= Grocery / Kirana | किराना | 🛒
+Atta, Rice & Dal | आटा, चावल, दाल | 🌾
+> Atta & Flour | आटा और मैदा
+- Wheat Atta | गेहूं का आटा | kg
+- Maida | मैदा | kg
+- Besan | बेसन | kg
+- Suji (Rava) | सूजी | kg
+- Dalia | दलिया | kg
+- Rice Flour | चावल का आटा | kg
+- Bajra Atta | बाजरे का आटा | kg
+- Corn Flour | कॉर्न फ्लोर | pkt
+> Rice | चावल
+- Basmati Rice | बासमती चावल | kg
+- Regular Rice | साधारण चावल | kg
+- Broken Rice | टुकड़ा चावल | kg
+- Poha | पोहा | kg
+- Puffed Rice (Murmura) | मुरमुरा | kg
+> Dal & Pulses | दाल
+- Toor Dal (Arhar) | अरहर दाल | kg
+- Moong Dal | मूंग दाल | kg
+- Chana Dal | चना दाल | kg
+- Urad Dal | उड़द दाल | kg
+- Masoor Dal | मसूर दाल | kg
+- Rajma | राजमा | kg
+- Kabuli Chana | काबुली चना | kg
+- Black Chana | काला चना | kg
+- Whole Moong | साबुत मूंग | kg
+- Lobia | लोबिया | kg
+- Soya Chunks | सोया बड़ी | kg
+Sugar, Salt & Oil | चीनी, नमक, तेल | 🧂
+> Sugar & Salt | चीनी और नमक
+- Sugar | चीनी | kg
+- Jaggery (Gud) | गुड़ | kg
+- Mishri | मिश्री | kg
+- Salt | नमक | pkt
+- Rock Salt (Sendha) | सेंधा नमक | pkt
+- Black Salt | काला नमक | pkt
+> Oil & Ghee | तेल और घी
+- Mustard Oil | सरसों का तेल | ltr
+- Refined Oil | रिफाइंड तेल | ltr
+- Sunflower Oil | सूरजमुखी तेल | ltr
+- Groundnut Oil | मूंगफली तेल | ltr
+- Coconut Oil | नारियल तेल | bottle
+- Desi Ghee | देसी घी | ltr
+- Vanaspati | वनस्पति घी | ltr
+Spices | मसाले | 🌶️
+> Whole Spices | साबुत मसाले
+- Cumin (Jeera) | जीरा | kg
+- Mustard Seeds (Rai) | राई | kg
+- Black Pepper | काली मिर्च | kg
+- Clove (Laung) | लौंग | kg
+- Cardamom (Elaichi) | इलायची | kg
+- Cinnamon (Dalchini) | दालचीनी | kg
+- Bay Leaf (Tej Patta) | तेज पत्ता | kg
+- Fennel (Saunf) | सौंफ | kg
+- Carom Seeds (Ajwain) | अजवाइन | kg
+- Fenugreek (Methi) | मेथी दाना | kg
+- Dry Red Chilli | सूखी लाल मिर्च | kg
+> Ground Spices | पिसे मसाले
+- Turmeric Powder | हल्दी पाउडर | pkt
+- Red Chilli Powder | लाल मिर्च पाउडर | pkt
+- Coriander Powder | धनिया पाउडर | pkt
+- Garam Masala | गरम मसाला | pkt
+- Chaat Masala | चाट मसाला | pkt
+- Sabzi Masala | सब्जी मसाला | pkt
+- Hing | हींग | pcs
+Tea, Coffee & Drinks | चाय, कॉफी, पेय | ☕
+- Tea (Loose) | खुली चाय पत्ती | kg
+- Tea Packet | चाय पत्ती पैकेट | pkt
+- Coffee | कॉफी | pkt
+- Cold Drink | कोल्ड ड्रिंक | bottle
+- Fruit Juice | फलों का जूस | pcs
+- Water Bottle | पानी की बोतल | bottle
+- Sharbat | शरबत | bottle
+- Glucose Powder | ग्लूकोज पाउडर | pkt
+Biscuits & Snacks | बिस्कुट और नमकीन | 🍪
+- Glucose Biscuit | ग्लूकोज बिस्कुट | pkt
+- Cream Biscuit | क्रीम बिस्कुट | pkt
+- Marie Biscuit | मैरी बिस्कुट | pkt
+- Rusk (Toast) | टोस्ट | pkt
+- Namkeen | नमकीन | pkt
+- Bhujia | भुजिया | pkt
+- Potato Chips | आलू चिप्स | pkt
+- Papad | पापड़ | pkt
+- Instant Noodles | नूडल्स | pkt
+- Pasta | पास्ता | pkt
+- Vermicelli (Sevai) | सेवई | pkt
+- Chocolate | चॉकलेट | pcs
+- Toffee | टॉफी | pcs
+- Chewing Gum | च्युइंग गम | pcs
+Dairy & Bread | दूध और ब्रेड | 🥛
+- Milk | दूध | pkt
+- Curd (Dahi) | दही | pkt
+- Buttermilk (Chaas) | छाछ | pkt
+- Paneer | पनीर | kg
+- Butter | मक्खन | pkt
+- Cheese | चीज़ | pkt
+- Milk Powder | दूध पाउडर | pkt
+- Bread | ब्रेड | pkt
+- Eggs | अंडे | pcs
+Sauces & Pickles | सॉस और अचार | 🥫
+- Pickle (Achar) | अचार | bottle
+- Tomato Ketchup | टोमैटो सॉस | bottle
+- Jam | जैम | bottle
+- Honey | शहद | bottle
+- Vinegar | सिरका | bottle
+- Soya Sauce | सोया सॉस | bottle
+Dry Fruits | सूखे मेवे | 🥜
+- Almonds (Badam) | बादाम | kg
+- Cashew (Kaju) | काजू | kg
+- Raisins (Kishmish) | किशमिश | kg
+- Walnuts (Akhrot) | अखरोट | kg
+- Pistachio (Pista) | पिस्ता | kg
+- Peanuts | मूंगफली | kg
+- Makhana | मखाना | kg
+- Dry Coconut | सूखा नारियल | kg
+Soap & Personal Care | साबुन और देखभाल | 🧼
+- Bath Soap | नहाने का साबुन | pcs
+- Shampoo Sachet | शैम्पू पाउच | pcs
+- Shampoo Bottle | शैम्पू बोतल | bottle
+- Hair Oil | बालों का तेल | bottle
+- Toothpaste | टूथपेस्ट | pcs
+- Toothbrush | टूथब्रश | pcs
+- Face Cream | फेस क्रीम | pcs
+- Talcum Powder | टैल्कम पाउडर | pcs
+- Shaving Cream | शेविंग क्रीम | pcs
+- Razor | रेज़र | pcs
+- Sanitary Pads | सैनिटरी पैड | pkt
+- Baby Diapers | बच्चों के डायपर | pkt
+Cleaning & Home | सफाई और घर | 🧹
+- Washing Powder | कपड़े धोने का पाउडर | pkt
+- Detergent Bar | कपड़े धोने का साबुन | pcs
+- Dishwash Bar | बर्तन धोने का साबुन | pcs
+- Dishwash Liquid | बर्तन धोने का लिक्विड | bottle
+- Floor Cleaner | फर्श क्लीनर | bottle
+- Toilet Cleaner | टॉयलेट क्लीनर | bottle
+- Phenyl | फिनाइल | bottle
+- Broom | झाड़ू | pcs
+- Scrubber | स्क्रबर | pcs
+- Mosquito Coil | मच्छर अगरबत्ती | pkt
+- Matchbox | माचिस | pcs
+- Candle | मोमबत्ती | pkt
+- Battery Cell | बैटरी सेल | pcs
+Pooja Items | पूजा सामग्री | 🪔
+- Agarbatti | अगरबत्ती | pkt
+- Dhoop | धूप | pkt
+- Camphor (Kapoor) | कपूर | pkt
+- Cotton Wicks | रुई की बत्ती | pkt
+- Kumkum (Roli) | रोली | pkt
+- Coconut | नारियल | pcs
+
+= Medical Store | मेडिकल स्टोर | 💊
+Medicines | दवाइयां | 💊
+> Fever & Pain | बुखार और दर्द
+- Paracetamol 500 mg | पैरासिटामोल 500 | strip
+- Paracetamol 650 mg | पैरासिटामोल 650 | strip
+- Ibuprofen 400 mg | आइबुप्रोफेन 400 | strip
+- Pain Relief Gel | दर्द निवारक जेल | pcs
+- Pain Relief Spray | दर्द निवारक स्प्रे | pcs
+- Balm | बाम | pcs
+> Cold & Cough | सर्दी और खांसी
+- Cough Syrup | खांसी की सिरप | bottle
+- Cold Tablet | सर्दी की गोली | strip
+- Cetirizine | सेटिरिज़िन | strip
+- Nasal Spray | नाक का स्प्रे | pcs
+- Vapour Rub | वेपर रब | pcs
+- Throat Lozenges | गले की गोली | strip
+> Stomach Care | पेट की दवा
+- Antacid Tablet | एंटासिड गोली | strip
+- Antacid Syrup | एंटासिड सिरप | bottle
+- ORS | ओआरएस | pkt
+- Digestive Powder | पाचन चूर्ण | pcs
+- Isabgol | ईसबगोल | pcs
+> Diabetes & BP | शुगर और बीपी
+- Metformin 500 mg | मेटफॉर्मिन 500 | strip
+- Glimepiride | ग्लिमेपिराइड | strip
+- Amlodipine 5 mg | एम्लोडिपिन 5 | strip
+- Telmisartan 40 mg | टेल्मिसार्टन 40 | strip
+> Antibiotics | एंटीबायोटिक
+- Amoxicillin | एमोक्सिसिलिन | strip
+- Azithromycin | एज़िथ्रोमाइसिन | strip
+First Aid | प्राथमिक उपचार | 🩹
+- Bandage Strip | बैंड-एड पट्टी | pcs
+- Cotton Roll | रुई | roll
+- Gauze Bandage | गॉज पट्टी | roll
+- Crepe Bandage | क्रेप बैंडेज | roll
+- Antiseptic Liquid | एंटीसेप्टिक लिक्विड | bottle
+- Antiseptic Cream | एंटीसेप्टिक क्रीम | pcs
+- Medical Tape | मेडिकल टेप | roll
+Devices | उपकरण | 🩺
+- Digital Thermometer | डिजिटल थर्मामीटर | pcs
+- BP Monitor | बीपी मशीन | pcs
+- Glucometer | ग्लूकोमीटर | pcs
+- Glucose Test Strips | शुगर टेस्ट स्ट्रिप | box
+- Face Mask | फेस मास्क | pcs
+- Syringe | सिरिंज | pcs
+- Hot Water Bag | गर्म पानी की थैली | pcs
+Vitamins & Nutrition | विटामिन और पोषण | 💪
+- Multivitamin | मल्टीविटामिन | strip
+- Vitamin C | विटामिन सी | strip
+- Calcium Tablet | कैल्शियम गोली | strip
+- Iron Tablet | आयरन गोली | strip
+- Protein Powder | प्रोटीन पाउडर | pcs
+Baby & Mother | मां और शिशु | 🍼
+- Baby Diapers | बच्चों के डायपर | pkt
+- Baby Food | शिशु आहार | pkt
+- Baby Powder | बेबी पाउडर | pcs
+- Baby Oil | बेबी ऑयल | bottle
+- Baby Wipes | बेबी वाइप्स | pkt
+- Feeding Bottle | दूध की बोतल | pcs
+Personal Care | व्यक्तिगत देखभाल | 🧴
+- Sanitary Pads | सैनिटरी पैड | pkt
+- Hand Sanitizer | हैंड सैनिटाइज़र | bottle
+- Medicated Soap | औषधीय साबुन | pcs
+- Sunscreen | सनस्क्रीन | pcs
+- Lip Balm | लिप बाम | pcs
+- Adult Diapers | वयस्क डायपर | pkt
+Ayurvedic | आयुर्वेदिक | 🌿
+- Chyawanprash | च्यवनप्राश | pcs
+- Ashwagandha | अश्वगंधा | pcs
+- Triphala | त्रिफला | pcs
+- Herbal Cough Syrup | हर्बल खांसी सिरप | bottle
+
+= Clothing | कपड़े की दुकान | 👕
+Men | पुरुष | 👔
+- Shirt | शर्ट | pcs
+- T-Shirt | टी-शर्ट | pcs
+- Jeans | जींस | pcs
+- Trousers | पैंट | pcs
+- Kurta | कुर्ता | pcs
+- Pyjama | पायजामा | pcs
+- Shorts | निक्कर | pcs
+- Jacket | जैकेट | pcs
+- Sweater | स्वेटर | pcs
+Women | महिला | 👗
+- Saree | साड़ी | pcs
+- Suit Set | सूट सेट | set
+- Kurti | कुर्ती | pcs
+- Leggings | लेगिंग | pcs
+- Dupatta | दुपट्टा | pcs
+- Blouse | ब्लाउज | pcs
+- Petticoat | पेटीकोट | pcs
+- Lehenga | लहंगा | pcs
+- Nightwear | नाइटी | pcs
+- Palazzo | प्लाज़ो | pcs
+- Shawl | शॉल | pcs
+Kids | बच्चे | 🧒
+- Boys T-Shirt | लड़कों की टी-शर्ट | pcs
+- Boys Pants | लड़कों की पैंट | pcs
+- Girls Frock | लड़कियों की फ्रॉक | pcs
+- Girls Top | लड़कियों का टॉप | pcs
+- Baby Suit | बेबी सूट | set
+- School Uniform | स्कूल यूनिफॉर्म | set
+Innerwear & Socks | अंडरगारमेंट और मोज़े | 🧦
+- Vest | बनियान | pcs
+- Brief | अंडरवियर | pcs
+- Bra | ब्रा | pcs
+- Panties | पैंटी | pcs
+- Socks | मोज़े | pair
+Fabric | कपड़ा | 🧵
+- Cotton Fabric | सूती कपड़ा | m
+- Shirting Fabric | शर्ट का कपड़ा | m
+- Suiting Fabric | पैंट का कपड़ा | m
+- Lining (Astar) | अस्तर | m
+Home Textiles | घर के कपड़े | 🛏️
+- Bedsheet | चादर | pcs
+- Pillow Cover | तकिया कवर | pcs
+- Blanket | कंबल | pcs
+- Towel | तौलिया | pcs
+- Curtain | पर्दा | pcs
+Accessories | एक्सेसरीज़ | 🧢
+- Belt | बेल्ट | pcs
+- Cap | टोपी | pcs
+- Handkerchief | रूमाल | pcs
+- Tie | टाई | pcs
+- Scarf | स्कार्फ | pcs
+
+= Electronics | इलेक्ट्रॉनिक्स | 📱
+Mobile Accessories | मोबाइल एक्सेसरीज़ | 📱
+- Mobile Charger | मोबाइल चार्जर | pcs
+- USB Cable | यूएसबी केबल | pcs
+- Type-C Cable | टाइप-सी केबल | pcs
+- Earphones | ईयरफोन | pcs
+- Bluetooth Earbuds | ब्लूटूथ ईयरबड्स | pcs
+- Neckband | नेकबैंड | pcs
+- Power Bank | पावर बैंक | pcs
+- Mobile Cover | मोबाइल कवर | pcs
+- Tempered Glass | टेम्पर्ड ग्लास | pcs
+- Memory Card | मेमोरी कार्ड | pcs
+- Pen Drive | पेन ड्राइव | pcs
+Mobiles | मोबाइल | 📲
+- Smartphone | स्मार्टफोन | pcs
+- Keypad Phone | कीपैड फोन | pcs
+Lights & Electricals | लाइट और बिजली | 💡
+- LED Bulb | एलईडी बल्ब | pcs
+- LED Tube Light | एलईडी ट्यूब लाइट | pcs
+- Extension Board | एक्सटेंशन बोर्ड | pcs
+- Switch | स्विच | pcs
+- Socket | सॉकेट | pcs
+- Electric Wire | बिजली का तार | m
+- Torch | टॉर्च | pcs
+- Battery Cell | बैटरी सेल | pcs
+- Holder | होल्डर | pcs
+- MCB | एमसीबी | pcs
+Home Appliances | घरेलू उपकरण | 🏠
+- Ceiling Fan | सीलिंग फैन | pcs
+- Table Fan | टेबल फैन | pcs
+- Cooler | कूलर | pcs
+- Iron (Press) | प्रेस | pcs
+- Mixer Grinder | मिक्सर ग्राइंडर | pcs
+- Electric Kettle | इलेक्ट्रिक केतली | pcs
+- Induction Cooktop | इंडक्शन चूल्हा | pcs
+- Water Heater | वॉटर हीटर | pcs
+- Room Heater | रूम हीटर | pcs
+TV & Audio | टीवी और ऑडियो | 📺
+- LED TV | एलईडी टीवी | pcs
+- Bluetooth Speaker | ब्लूटूथ स्पीकर | pcs
+- Set-Top Box Remote | सेट-टॉप बॉक्स रिमोट | pcs
+- HDMI Cable | एचडीएमआई केबल | pcs
+- TV Wall Stand | टीवी स्टैंड | pcs
+Computer | कंप्यूटर | 💻
+- Mouse | माउस | pcs
+- Keyboard | कीबोर्ड | pcs
+- Wi-Fi Router | वाई-फाई राउटर | pcs
+- Printer Ink | प्रिंटर इंक | pcs
+- Webcam | वेबकैम | pcs
+
+= General Store | जनरल स्टोर | 🏪
+Snacks & Drinks | नाश्ता और पेय | 🍿
+- Potato Chips | आलू चिप्स | pkt
+- Namkeen | नमकीन | pkt
+- Biscuit | बिस्कुट | pkt
+- Chocolate | चॉकलेट | pcs
+- Toffee | टॉफी | pcs
+- Cold Drink | कोल्ड ड्रिंक | bottle
+- Water Bottle | पानी की बोतल | bottle
+- Instant Noodles | नूडल्स | pkt
+Daily Needs | रोज़ का सामान | 🧺
+- Milk | दूध | pkt
+- Bread | ब्रेड | pkt
+- Eggs | अंडे | pcs
+- Sugar | चीनी | kg
+- Salt | नमक | pkt
+- Tea Packet | चाय पत्ती पैकेट | pkt
+- Wheat Atta | गेहूं का आटा | kg
+- Rice | चावल | kg
+Personal Care | व्यक्तिगत देखभाल | 🧴
+- Bath Soap | नहाने का साबुन | pcs
+- Shampoo Sachet | शैम्पू पाउच | pcs
+- Toothpaste | टूथपेस्ट | pcs
+- Toothbrush | टूथब्रश | pcs
+- Hair Oil | बालों का तेल | bottle
+- Comb | कंघी | pcs
+Cleaning | सफाई | 🧹
+- Washing Powder | कपड़े धोने का पाउडर | pkt
+- Dishwash Bar | बर्तन धोने का साबुन | pcs
+- Broom | झाड़ू | pcs
+- Bucket | बाल्टी | pcs
+- Mug | मग | pcs
+Stationery | स्टेशनरी | ✏️
+- Notebook | कॉपी | pcs
+- Pen | पेन | pcs
+- Pencil | पेंसिल | pcs
+- Eraser | रबर | pcs
+- Glue | गोंद | pcs
+Home & Kitchen | घर और रसोई | 🍽️
+- Steel Glass | स्टील गिलास | pcs
+- Plate | प्लेट | pcs
+- Water Jug | पानी का जग | pcs
+- Storage Box | डिब्बा | pcs
+- Lighter | लाइटर | pcs
+- Lock | ताला | pcs
+- Battery Cell | बैटरी सेल | pcs
+Toys & Gifts | खिलौने और उपहार | 🎁
+- Ball | गेंद | pcs
+- Toy Car | खिलौना कार | pcs
+- Doll | गुड़िया | pcs
+- Balloon Packet | गुब्बारे | pkt
+- Gift Wrap | गिफ्ट पेपर | pcs
+
+= Stationery & Books | स्टेशनरी और किताबें | 📚
+Writing | लिखने का सामान | ✏️
+- Ball Pen | बॉल पेन | pcs
+- Gel Pen | जेल पेन | pcs
+- Pencil | पेंसिल | pcs
+- Eraser | रबर | pcs
+- Sharpener | शार्पनर | pcs
+- Marker | मार्कर | pcs
+- Highlighter | हाइलाइटर | pcs
+- Chalk Box | चॉक का डिब्बा | box
+Notebooks & Paper | कॉपी और कागज | 📓
+- Notebook Small | छोटी कॉपी | pcs
+- Notebook Large | बड़ी कॉपी | pcs
+- Register | रजिस्टर | pcs
+- Drawing Book | ड्रॉइंग बुक | pcs
+- A4 Paper | ए4 पेपर | pkt
+- Chart Paper | चार्ट पेपर | pcs
+- Envelope | लिफाफा | pcs
+Art & Craft | कला और शिल्प | 🎨
+- Crayons | क्रेयॉन | box
+- Colour Pencils | रंगीन पेंसिल | box
+- Water Colours | वॉटर कलर | box
+- Paint Brush | पेंट ब्रश | pcs
+- Glue | गोंद | pcs
+- Scissors | कैंची | pcs
+- Cello Tape | सेलो टेप | pcs
+School & Office | स्कूल और ऑफिस | 🎒
+- School Bag | स्कूल बैग | pcs
+- Lunch Box | लंच बॉक्स | pcs
+- Water Bottle | पानी की बोतल | pcs
+- Geometry Box | ज्योमेट्री बॉक्स | pcs
+- Calculator | कैलकुलेटर | pcs
+- File Folder | फाइल | pcs
+- Stapler | स्टेपलर | pcs
+- Stapler Pins | स्टेपलर पिन | box
+Books | किताबें | 📖
+- School Textbook | स्कूल की किताब | pcs
+- Guide Book | गाइड | pcs
+- Story Book | कहानी की किताब | pcs
+
+= Hardware & Paint | हार्डवेयर और पेंट | 🔧
+Tools | औज़ार | 🔨
+- Hammer | हथौड़ा | pcs
+- Screwdriver | पेचकस | pcs
+- Pliers | प्लास | pcs
+- Spanner | पाना | pcs
+- Measuring Tape | इंची टेप | pcs
+- Hacksaw Blade | आरी ब्लेड | pcs
+- Drill Bit | ड्रिल बिट | pcs
+Nails & Fittings | कील और फिटिंग | 🔩
+- Nails | कील | kg
+- Screws | पेंच | box
+- Nut Bolt | नट बोल्ट | kg
+- Door Hinge | कब्ज़ा | pcs
+- Door Handle | दरवाज़े का हैंडल | pcs
+- Lock | ताला | pcs
+- Latch (Kundi) | कुंडी | pcs
+Plumbing | प्लंबिंग | 🚰
+- PVC Pipe | पीवीसी पाइप | pcs
+- Tap | नल | pcs
+- Elbow Joint | एल्बो | pcs
+- Tee Joint | टी जॉइंट | pcs
+- Teflon Tape | टेफ्लॉन टेप | pcs
+- Water Pipe | पानी का पाइप | m
+Paint | पेंट | 🎨
+- Wall Paint | दीवार पेंट | ltr
+- Enamel Paint | इनेमल पेंट | ltr
+- Primer | प्राइमर | ltr
+- Wall Putty | वॉल पुट्टी | kg
+- Paint Brush | पेंट ब्रश | pcs
+- Paint Roller | पेंट रोलर | pcs
+- Thinner | थिनर | ltr
+- Sandpaper | रेगमाल | pcs
+Building Material | निर्माण सामग्री | 🧱
+- Cement | सीमेंट | bag
+- White Cement | सफेद सीमेंट | kg
+- Binding Wire | बाइंडिंग तार | kg
+- Tile Adhesive | टाइल गोंद | bag
+Electrical | बिजली का सामान | 💡
+- LED Bulb | एलईडी बल्ब | pcs
+- Switch | स्विच | pcs
+- Socket | सॉकेट | pcs
+- Electric Wire | बिजली का तार | m
+- Insulation Tape | बिजली की टेप | pcs
+
+= Footwear | जूते-चप्पल | 👟
+Men | पुरुष | 👞
+- Formal Shoes | फॉर्मल जूते | pair
+- Sports Shoes | स्पोर्ट्स जूते | pair
+- Casual Shoes | कैजुअल जूते | pair
+- Sandals | सैंडल | pair
+- Slippers | चप्पल | pair
+Women | महिला | 👠
+- Heels | हील | pair
+- Flats | फ्लैट | pair
+- Women Sandals | महिला सैंडल | pair
+- Women Slippers | महिला चप्पल | pair
+- Bellies | बेली | pair
+- Juttis | जूती | pair
+Kids | बच्चे | 🧒
+- School Shoes | स्कूल के जूते | pair
+- Kids Sandals | बच्चों के सैंडल | pair
+- Kids Slippers | बच्चों की चप्पल | pair
+Shoe Care | जूतों की देखभाल | 🧴
+- Shoe Polish | जूता पॉलिश | pcs
+- Shoe Brush | जूता ब्रश | pcs
+- Shoe Laces | फीते | pair
+- Insoles | इनसोल | pair
+- Socks | मोज़े | pair
