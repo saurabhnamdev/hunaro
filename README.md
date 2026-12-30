@@ -19,6 +19,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt -c constr
 cp .env.example .env
 .venv/bin/python manage.py migrate
 .venv/bin/python manage.py seed_demo                  # shop types, plans and demo shops
+.venv/bin/python manage.py seed_ladies_shop           # full example shop: items, photos, customers, bills
 .venv/bin/python manage.py runserver
 
 cd frontend                                           # in a second terminal
@@ -34,8 +35,9 @@ Demo sign-ins, all with the password `demo-shop-2026`:
 | Grocery shop | 9811100001 |
 | Medical shop | 9811100002 |
 | Clothing shop | 9811100003 |
+| Ladies' clothing shop with example data | 9811100004 |
 
-`seed_demo` refuses to run in production.
+Both `seed` commands for demo shops refuse to run in production.
 
 `ng serve` does not include offline start. To try that, use `e2e/run.sh` or the production setup.
 To send SMS while developing, also run `manage.py send_pending_sms --loop`; with
