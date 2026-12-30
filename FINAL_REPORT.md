@@ -28,7 +28,7 @@ scripts, but the fixed words on the PDF ("Bill", "Total") are in English. The Su
 | Backend tests, including shop separation and simultaneous billing | 65 of 65 passed |
 | Frontend tests, including broken connections and refused entries | 40 of 40 passed |
 | Browser tests in Chrome at phone size: onboarding, offline, two phones, Hindi voice and barcode | 4 of 4 passed |
-| The same four on the production setup (HTTP only) | 4 of 4 passed |
+| The same four on the production setup (HTTP only) | 4 of 4 passed. After the last small sync and startup fixes, only onboarding and the 5,000-item test were repeated there |
 | Shop with 5,000 items, processor slowed 4 times | Search and add 0.2 s, save bill 0.2 s |
 | Backup restored into an empty database | Same counts of bills, items and users, and same sales total |
 | Known security problems in frontend packages | 0 found (backend packages were not scanned) |
