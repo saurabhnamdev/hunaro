@@ -162,6 +162,11 @@ class SaleListView(ShopView):
         return paginator.get_paginated_response(SaleOut(page, many=True).data)
 
 
+class SaleDetailView(ShopView):
+    def get(self, request, pk):
+        return Response(SaleOut(get_object_or_404(Sale, shop=self.shop, pk=pk)).data)
+
+
 def pdf_response(sale, shop):
     response = HttpResponse(render_bill(sale, shop), content_type="application/pdf")
     response["Content-Disposition"] = f'attachment; filename="bill-{sale.number}.pdf"'

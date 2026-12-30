@@ -10,6 +10,7 @@ urlpatterns = [
     path("shop/catalog", views.CatalogView.as_view()),
     path("shop/products/<uuid:pk>/photo", views.PhotoView.as_view()),
     path("shop/sales", views.SaleListView.as_view()),
+    path("shop/sales/<uuid:pk>", views.SaleDetailView.as_view()),
     path("shop/sales/<uuid:pk>/pdf", views.SalePdfView.as_view()),
     path("shop/reports/sales", views.SalesReportView.as_view()),
     path("shop/reports/stock", views.StockReportView.as_view()),

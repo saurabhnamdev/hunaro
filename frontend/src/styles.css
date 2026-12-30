@@ -1,1 +1,66 @@
-/* You can add global styles to this file, and also import other style files */
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Noto Sans', 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --color-paper: #f5f3ee;
+  --color-ink: #1f2a2e;
+  --color-muted: #5b686d;
+  --color-line: #dcd8cf;
+  --color-brand: #0b5d52;
+  --color-brand-dark: #084840;
+  --color-brand-soft: #e2f0ed;
+  --color-accent: #f5b301;
+  --color-bad: #b3261e;
+  --color-bad-soft: #fbe9e7;
+  --color-warn-soft: #fff4d6;
+}
+
+@layer base {
+  html { font-size: 17px; -webkit-tap-highlight-color: transparent; }
+  body { @apply bg-paper text-ink; overscroll-behavior-y: none; }
+  button, a, summary, label { touch-action: manipulation; }
+  button:not(:disabled), summary { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+  input[type='search']::-webkit-search-cancel-button { height: 22px; width: 22px; }
+}
+
+@layer components {
+  .btn { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 text-center font-bold transition-colors disabled:opacity-50; }
+  .btn-primary { @apply bg-brand text-white hover:bg-brand-dark; }
+  .btn-accent { @apply bg-accent text-ink; }
+  .btn-plain { @apply border-2 border-line bg-white text-ink hover:border-brand; }
+  .btn-danger { @apply bg-bad text-white; }
+  .icon-btn { @apply inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full; }
+  .field { @apply block min-h-12 w-full rounded-xl border-2 border-line bg-white px-3 text-base outline-none focus:border-brand; }
+  textarea.field { @apply py-2; }
+  .label { @apply mb-1 block text-sm font-semibold text-muted; }
+  .error { @apply mt-1 text-sm font-semibold text-bad; }
+  .card { @apply rounded-2xl border border-line bg-white; }
+  .chip { @apply inline-flex min-h-10 shrink-0 items-center gap-1 rounded-full border-2 border-line bg-white px-4 text-sm font-semibold whitespace-nowrap; }
+  .chip-on { @apply border-brand bg-brand text-white; }
+  .row { @apply flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left; }
+  .tag { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-bold; }
+  .tag-ok { @apply bg-brand-soft text-brand; }
+  .tag-warn { @apply bg-warn-soft text-ink; }
+  .tag-bad { @apply bg-bad-soft text-bad; }
+  .page { @apply mx-auto w-full max-w-3xl px-4 pt-4 pb-28; }
+  .hscroll { @apply -mx-4 flex gap-2 overflow-x-auto px-4 pb-1; scrollbar-width: none; }
+
+  .sheet { @apply m-0 w-full max-w-none rounded-t-3xl bg-white p-0 text-ink; position: fixed; inset: auto 0 0 0; max-height: 92dvh; }
+  .sheet::backdrop { background: rgb(31 42 46 / 0.55); }
+  .sheet[open] { animation: rise 0.18s ease-out; }
+  @media (min-width: 640px) {
+    .sheet { inset: 0; margin: auto; max-width: 34rem; height: fit-content; border-radius: 1.5rem; }
+  }
+}
+
+@keyframes rise { from { transform: translateY(24px); opacity: 0.4; } }
+@keyframes pulse-ring { 50% { box-shadow: 0 0 0 22px rgb(245 179 1 / 0.25); } }
+.mic-pulse { animation: pulse-ring 1.4s infinite; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; }
+  .print-area { border: 0 !important; box-shadow: none !important; }
+}
