@@ -3,7 +3,7 @@ import { computeBill } from './billing';
 import { cleanPhone, financialYear, money, newId, newToken, paiseText, plain, toMilli, toPaise } from './format';
 import { Product } from './models';
 import { searchProducts } from './search';
-import { parseItem } from './voice';
+import { joinHeard, parseItem } from './voice';
 
 describe('billing', () => {
   it('matches the server on every shared case', () => {
@@ -67,6 +67,8 @@ describe('voice entry', () => {
     ['oil five litre one hundred twenty', 'Oil', 5, 'ltr', null, 120],
     ['chawal pachas', 'Chawal pachas', null, null, null, null],
     ['Milk', 'Milk', null, null, null, null],
+    ['घी एक किलो सवा सौ', 'घी', 1, 'kg', null, 125],
+    ['घी पौने दो किलो साढ़े तीन सौ', 'घी', 1.75, 'kg', null, 350],
   ];
   for (const [text, name, qty, unit, buy, sell] of cases) {
     it(`understands "${text}"`, () => {
@@ -75,6 +77,18 @@ describe('voice entry', () => {
       });
     });
   }
+});
+
+describe('voice billing', () => {
+  it('hears a single number as how many', () => {
+    for (const [text, name, qty] of [['2 Maggi', 'Maggi', 2000], ['दो मैगी', 'मैगी', 2000], ['Maggi', 'Maggi', null], ['2 kilo sugar', 'Sugar', 2000]])
+      expect(parseItem(text as string, true), text as string).toMatchObject({ name, qty, sell: null });
+  });
+  it('does not repeat words when the phone repeats itself', () => {
+    expect(joinHeard(['sugar', 'sugar 10', 'Sugar 10 kilo'])).toBe('Sugar 10 kilo');
+    expect(joinHeard(['sugar 10 kilo ', ' buy 40'])).toBe('sugar 10 kilo buy 40');
+    expect(joinHeard([])).toBe('');
+  });
 });
 
 describe('search', () => {

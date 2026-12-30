@@ -1,4 +1,7 @@
-import { Routes } from '@angular/router';
+import { CanDeactivateFn, Routes } from '@angular/router';
+import type { ItemForm } from './item-form';
+
+const askBeforeLeaving: CanDeactivateFn<ItemForm> = (form) => form.canLeave();
 
 export const SHOP_ROUTES: Routes = [
   {
@@ -14,7 +17,7 @@ export const SHOP_ROUTES: Routes = [
       { path: 'items/ready', loadComponent: () => import('./ready-items').then((m) => m.ReadyItems) },
       { path: 'items/many', loadComponent: () => import('./many-items').then((m) => m.ManyItems) },
       { path: 'items/new', loadComponent: () => import('./item-form').then((m) => m.ItemForm) },
-      { path: 'items/:id', loadComponent: () => import('./item-form').then((m) => m.ItemForm) },
+      { path: 'items/:id', canDeactivate: [askBeforeLeaving], loadComponent: () => import('./item-form').then((m) => m.ItemForm) },
       { path: 'categories', loadComponent: () => import('./categories').then((m) => m.Categories) },
       { path: 'customers', loadComponent: () => import('./customers').then((m) => m.Customers) },
       { path: 'reports', loadComponent: () => import('./reports').then((m) => m.Reports) },

@@ -11,6 +11,14 @@ export class Session {
   readonly user = signal<User | null>(this.remembered());
   readonly home = computed(() => (!this.user() ? '/login' : this.user()!.role === 'admin' ? '/admin' : '/shop'));
 
+  constructor() {
+    this.api.userId = () => this.user()?.id;
+    // Another tab signed out or in as somebody else: start again as that person.
+    window.addEventListener('storage', (event) => {
+      if ((event.key === KEY || event.key === null) && this.remembered()?.id !== this.user()?.id) location.reload();
+    });
+  }
+
   private remembered(): User | null {
     try {
       return JSON.parse(localStorage.getItem(KEY) ?? 'null');

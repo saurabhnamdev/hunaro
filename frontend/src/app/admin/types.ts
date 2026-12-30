@@ -34,6 +34,7 @@ import { Icon, SearchBox, Sheet } from '../shared/widgets';
 export class ShopTypes {
   private api = inject(Api);
   private ui = inject(Ui);
+  private readonly busy = signal(false);
   protected readonly rows = signal<any[]>([]);
   protected readonly form = signal<any>(null);
   constructor() {
@@ -48,13 +49,11 @@ export class ShopTypes {
   protected async save() {
     const { id, name, name_hi, icon, sort, is_active } = this.form();
     const data = { name, name_hi, icon, sort, is_active };
-    try {
+    await this.ui.once(this.busy, async () => {
       await (id ? this.api.patch(`admin/shop-types/${id}`, data) : this.api.post('admin/shop-types', data));
       this.form.set(null);
       await this.load();
-    } catch (error) {
-      this.ui.fail(error);
-    }
+    });
   }
   protected async remove(row: any) {
     this.form.set(null);

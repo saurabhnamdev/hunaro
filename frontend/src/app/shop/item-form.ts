@@ -13,6 +13,7 @@ import { Icon, Mic, Scanner } from '../shared/widgets';
 
 const BLANK = { name: '', name_hi: '', category: null as string | null, unit: 'pcs' as Unit, qty: '', buy: '', sell: '', barcode: '', low: '', tax: '0', hsn: '' };
 type Form = typeof BLANK;
+const DRAFT = 'itemDraft';
 
 @Component({
   selector: 'app-item-form',
@@ -28,6 +29,10 @@ type Form = typeof BLANK;
             <h1 class="flex-1 text-xl font-extrabold">{{ id() ? t('Edit item') : t('New item') }}</h1>
             @if (id()) {<button type="button" class="icon-btn text-bad" (click)="remove()" [attr.aria-label]="t('Delete')"><app-icon name="trash" /></button>}
           </div>
+          @if (restored()) {
+            <div class="flex items-center gap-3 rounded-xl bg-warn-soft p-3"><p class="flex-1 font-semibold">{{ t('You had not saved this item.') }}</p>
+              <button type="button" class="btn btn-plain min-h-11" (click)="startAgain()">{{ t('Start again') }}</button></div>
+          }
           @if (!id()) {<app-mic [big]="true" [hint]="t('Say the name, quantity and price')" (said)="spoken($event)" />}
 
           <div class="flex gap-4">
@@ -103,6 +108,9 @@ export class ItemForm {
   protected readonly scanning = signal(false);
   protected readonly stock = signal(false);
   protected readonly busy = signal(false);
+  /** The form was filled from work that was left unsaved earlier. */
+  protected readonly restored = signal(false);
+  private leaving = false;
   protected readonly units = computed(() => {
     const common: Unit[] = ['pcs', 'kg', 'pkt', 'ltr', 'box'];
     return this.allUnits() ? [...UNITS] : common.includes(this.form().unit) ? common : [this.form().unit, ...common];
@@ -127,12 +135,44 @@ export class ItemForm {
           loaded = product.id;
           this.original = this.toForm(product);
           this.form.set({ ...this.original });
-        } else if (!this.id() && code && loaded !== code) {
-          loaded = code;
-          this.set({ barcode: code });
+        } else if (!this.id() && loaded === undefined) {
+          loaded = 'new';
+          void this.restore(code ?? '');
         }
       });
     });
+  }
+
+  /** A scanned code starts a new item, unless the unsaved one has that same code. */
+  private async restore(code: string) {
+    const draft = await this.store.db.getMeta<{ form: Form; photo: string }>(DRAFT);
+    if (this.dirty()) return; // already typing
+    if (draft && (!code || draft.form.barcode === code)) {
+      this.form.set({ ...BLANK, ...draft.form });
+      this.newPhoto.set(draft.photo);
+      this.restored.set(true);
+    } else if (code) this.set({ barcode: code });
+  }
+
+  private keepDraft() {
+    if (!this.id()) void this.store.db.setMeta(DRAFT, { form: this.form(), photo: this.newPhoto() });
+  }
+
+  protected startAgain() {
+    this.form.set({ ...BLANK });
+    this.newPhoto.set('');
+    this.restored.set(false);
+    void this.store.db.meta.delete(DRAFT);
+  }
+
+  private dirty() {
+    return !!this.newPhoto() || JSON.stringify(this.form()) !== JSON.stringify(this.original);
+  }
+
+  /** Asked by the router. A new item is kept as a draft, but changes to a saved item would be lost. */
+  canLeave(): boolean | Promise<boolean> {
+    if (this.leaving || !this.id() || !this.product() || !this.dirty()) return true;
+    return this.ui.ask(t('Leave without saving?'), t('Your changes to this item will be lost.'), t('Leave'), true);
   }
 
   private toForm(p: Product): Form {
@@ -144,6 +184,7 @@ export class ItemForm {
 
   protected set(changes: Partial<Form>) {
     this.form.update((form) => ({ ...form, ...changes }));
+    this.keepDraft();
   }
 
   protected spoken(text: string) {
@@ -162,6 +203,7 @@ export class ItemForm {
     if (!file) return;
     try {
       this.newPhoto.set(await shrinkPhoto(file));
+      this.keepDraft();
     } catch (error) {
       this.ui.fail(error);
     }
@@ -194,8 +236,7 @@ export class ItemForm {
       name, name_hi: form.name_hi.trim(), category: form.category, unit: form.unit, barcode: form.barcode.trim(),
       buy, sell, low, tax_bp: tax ?? 0, hsn: form.hsn,
     };
-    this.busy.set(true);
-    try {
+    await this.ui.once(this.busy, async () => {
       let id = this.id();
       if (id) {
         // Send only what changed, so edits from another phone are kept.
@@ -209,18 +250,19 @@ export class ItemForm {
         if (Object.keys(changes).length) await this.store.editProduct(id, changes);
       } else [id] = await this.store.addProducts([{ product: values, opening: qty! }]);
       if (this.newPhoto()) await this.store.savePhoto(id!, this.newPhoto());
+      if (!this.id()) await this.store.db.meta.delete(DRAFT);
+      this.restored.set(false);
       this.ui.say(t('{0} saved', name));
       if (another) {
         this.newPhoto.set('');
         this.form.set({ ...BLANK, category: form.category, unit: form.unit });
         window.scrollTo(0, 0);
         document.getElementById('name')?.focus();
-      } else void this.router.navigateByUrl('/shop/items');
-    } catch (error) {
-      this.ui.fail(error);
-    } finally {
-      this.busy.set(false);
-    }
+      } else {
+        this.leaving = true;
+        await this.router.navigateByUrl('/shop/items');
+      }
+    });
   }
 
   protected async remove() {
@@ -229,6 +271,7 @@ export class ItemForm {
     if (!yes) return;
     try {
       await this.store.deleteProduct(product.id);
+      this.leaving = true;
       void this.router.navigateByUrl('/shop/items');
     } catch (error) {
       this.ui.fail(error);

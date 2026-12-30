@@ -15,6 +15,8 @@ export interface CartLine {
   qty: number;
   price: number;
   tax_bp: number;
+  /** The item's price when it was added. While the two are equal, nobody has typed another price. */
+  listed?: number;
 }
 
 export interface NewSale {
@@ -30,6 +32,9 @@ export class PlanEnded extends Error {}
 
 const PUSH_SIZE = 40;
 const KEEP_SALES_DAYS = 40;
+const STUCK_TRIES = 20;
+/** Milliseconds to wait for sync requests, which are larger than others. */
+const SLOW = 90_000;
 
 /**
  * The shop's data on this device, and the engine that keeps it in step with the server.
@@ -48,6 +53,7 @@ export class ShopStore {
   private interval?: ReturnType<typeof setInterval>;
   private running: Promise<void> | null = null;
   private again = false;
+  private pushSize = PUSH_SIZE;
 
   readonly products = signal<Product[]>([]);
   readonly categories = signal<Category[]>([]);
@@ -62,6 +68,8 @@ export class ShopStore {
   readonly online = signal(navigator.onLine);
   readonly lastSync = signal<string | null>(null);
   readonly syncError = signal('');
+  /** The phone's date is over a day away from the server's. */
+  readonly clockWrong = signal(false);
 
   readonly shop = computed(() => this.summary()?.shop ?? null);
   readonly productMap = computed(() => new Map(this.products().map((p) => [p.id, p])));
@@ -320,6 +328,7 @@ export class ShopStore {
   /** Saves the bill, takes the next number and reduces stock, all in one local transaction. */
   async createSale(input: NewSale): Promise<Sale> {
     this.assertCanWrite();
+    if (!input.lines.length) throw new Error('Add at least one item to the bill.');
     const db = this.db;
     const options = this.billOptions(input);
     const totals = computeBill(input.lines, options);
@@ -442,20 +451,21 @@ export class ShopStore {
 
   private async exchange(db: ShopDb, full: boolean) {
     await this.ensureDevice(db);
-    let refused = false;
     try {
-      refused = await this.push(db);
-      await this.uploadPhotos(db);
+      await this.push(db);
     } catch (error) {
       // With an ended plan we cannot send, but can still receive the renewal.
       if (!(error instanceof ApiError) || error.status !== 402) throw error;
     }
-    // After a refusal the local copy may be wrong, so download everything again.
-    await this.pull(db, full || refused || !(await db.getMeta('ready')));
+    // After a refusal the local copy may be wrong, so download everything again. This is
+    // remembered in the database, because the app may be closed before the download ends.
+    await this.pull(db, full || !!(await db.getMeta('needsFull')) || !(await db.getMeta('ready')));
     this.online.set(true);
     const now = new Date().toISOString();
     await db.setMeta('lastSync', now);
     this.lastSync.set(now);
+    // Last, so a photo that cannot be sent never holds up bills.
+    if (this.canWrite()) await this.uploadPhotos(db);
   }
 
   private async ensureDevice(db: ShopDb) {
@@ -474,31 +484,74 @@ export class ShopStore {
     });
   }
 
-  /** Returns true if the server refused something. */
-  private async push(db: ShopDb): Promise<boolean> {
-    const device = (await db.getMeta<{ id: string }>('device'))!;
-    let refused = false;
+  private async push(db: ShopDb) {
+    let renewed = false;
     for (;;) {
-      const batch = await db.outbox.orderBy('seq').limit(PUSH_SIZE).toArray();
-      if (!batch.length) return refused;
-      const { results } = await this.api.post('shop/sync/push', {
-        device: device.id,
-        ops: batch.map(({ id, type, data }) => ({ id, type, data })),
-      });
+      const batch = await db.outbox.orderBy('seq').limit(this.pushSize).toArray();
+      if (!batch.length) return;
+      const device = (await db.getMeta<{ id: string }>('device'))!;
+      let results: any[];
+      try {
+        ({ results } = await this.api.post('shop/sync/push', {
+          device: device.id,
+          ops: batch.map(({ id, type, data }) => ({ id, type, data })),
+        }, SLOW));
+      } catch (error) {
+        if (error instanceof ApiError && error.code === 'unknown_device' && !renewed) {
+          renewed = true;
+          await db.meta.delete('device');
+          await this.ensureDevice(db);
+          continue;
+        }
+        if (!(await this.isolate(db, batch, error))) throw error;
+        continue;
+      }
+      this.pushSize = PUSH_SIZE;
       await db.transaction('rw', [db.outbox, db.problems, db.sales, db.customers, db.meta], async () => {
         for (const [index, op] of batch.entries()) {
           const result = results[index];
           if (result.status === 'ok') {
             if (op.type === 'sale.create') await this.confirmNumber(db, op.data['id'], result.number);
             if (op.type === 'customer.save' && result.row_id !== op.data['id']) await db.customers.delete(op.data['id']);
-          } else {
-            refused = true;
-            await db.problems.put({ id: op.id, type: op.type, data: op.data, at: op.at, message: result.message });
-          }
+          } else await this.moveToProblems(db, op, result.message);
           await db.outbox.delete(op.seq!);
         }
+        await db.meta.delete('stuck');
       });
     }
+  }
+
+  /**
+   * The whole request failed. If one entry could be the cause, send entries one at a time and set
+   * aside the one that keeps failing, so it never blocks the bills behind it. True means go on.
+   */
+  private async isolate(db: ShopDb, batch: Op[], error: unknown): Promise<boolean> {
+    if (!(error instanceof ApiError) || [401, 402, 403, 404, 429].includes(error.status) || error.code === 'unknown_device') return false;
+    if (batch.length > 1) {
+      this.pushSize = 1;
+      return !error.offline && error.status < 500;
+    }
+    if (error.offline) return false;
+    const [op] = batch;
+    if (error.status >= 500) {
+      // More likely a broken server than a broken entry, so be patient.
+      const stuck = await db.getMeta<{ id: string; tries: number }>('stuck');
+      const tries = stuck?.id === op.id ? stuck.tries + 1 : 1;
+      await db.setMeta('stuck', { id: op.id, tries });
+      if (tries < STUCK_TRIES) return false;
+    }
+    await db.transaction('rw', [db.outbox, db.problems, db.meta], async () => {
+      await this.moveToProblems(db, op, error.message);
+      await db.outbox.delete(op.seq!);
+      await db.meta.delete('stuck');
+    });
+    return true;
+  }
+
+  /** Call inside a transaction that also removes the operation from the outbox. */
+  private async moveToProblems(db: ShopDb, op: Op, message: string) {
+    await db.problems.put({ id: op.id, type: op.type, data: op.data, at: op.at, message });
+    await db.setMeta('needsFull', true);
   }
 
   private async confirmNumber(db: ShopDb, saleId: string, number: string) {
@@ -509,6 +562,7 @@ export class ShopStore {
   }
 
   private async uploadPhotos(db: ShopDb) {
+    let failure: unknown;
     for (const photo of await db.photos.toArray()) {
       const form = new FormData();
       form.append('photo', await (await fetch(photo.data)).blob(), 'photo.jpg');
@@ -516,8 +570,12 @@ export class ShopStore {
       try {
         saved = (await this.api.post(`shop/products/${photo.id}/photo`, form)).photo;
       } catch (error) {
-        // Refused for good (not a photo, product gone): drop it. Otherwise try again later.
-        if (!(error instanceof ApiError) || ![400, 404].includes(error.status)) throw error;
+        // Refused for good (not a photo, too big, product gone): drop it. Otherwise try again later.
+        if (!(error instanceof ApiError) || error.offline || [401, 402, 403].includes(error.status)) throw error;
+        if (![400, 404, 413].includes(error.status)) {
+          failure = error;
+          continue;
+        }
       }
       await db.transaction('rw', db.photos, db.products, async () => {
         const current = await db.photos.get(photo.id);
@@ -526,47 +584,79 @@ export class ShopStore {
         await db.products.update(photo.id, { photo: saved ?? '' });
       });
     }
+    if (failure) throw failure;
   }
 
   private async pull(db: ShopDb, full: boolean) {
-    let since = full ? 0 : ((await db.getMeta<number>('version')) ?? 0);
-    let first = full;
-    for (;;) {
-      const page = await this.api.get('shop/sync/pull', { since });
-      const tables = [db.products, db.categories, db.customers, db.sales, db.outbox, db.photos, db.meta];
-      await db.transaction('rw', tables, async () => {
-        const unsent = await db.outbox.orderBy('seq').toArray();
-        const unsentSales = new Set(unsent.filter((op) => op.type === 'sale.create').map((op) => op.data['id']));
-        if (first) {
-          await Promise.all([db.products.clear(), db.categories.clear(), db.customers.clear()]);
-          await db.sales.filter((sale) => !unsentSales.has(sale.id)).delete();
-        }
+    if (full) await this.pullAll(db);
+    else {
+      let more = true;
+      while (more) {
+        const page = await this.fetchPage((await db.getMeta<number>('version')) ?? 0);
+        await this.saveRows(db, [page], false);
+        more = page.more;
+      }
+    }
+    if (this.db === db) this.ready.set(true);
+  }
+
+  /**
+   * Download everything, then replace the local copy in one step, so the screens never show half a shop.
+   * Finished pages are kept: on a slow connection the next try goes on from there. That is safe
+   * because anything changed since then has a higher version and comes in a later page.
+   */
+  private async pullAll(db: ShopDb) {
+    const pages: any[] = (await db.meta.where('key').startsWith('page:').toArray()).map((row) => row.value);
+    while (pages.at(-1)?.more !== false) {
+      const page = await this.fetchPage(pages.at(-1)?.version ?? 0);
+      await db.setMeta(`page:${String(pages.length).padStart(5, '0')}`, page);
+      pages.push(page);
+    }
+    await this.saveRows(db, pages, true);
+  }
+
+  private async fetchPage(since: number) {
+    const page = await this.api.get('shop/sync/pull', { since }, SLOW);
+    this.clockWrong.set(Math.abs(Date.parse(page.now) - Date.now()) > 86_400_000);
+    return page;
+  }
+
+  private async saveRows(db: ShopDb, pages: any[], full: boolean) {
+    const last = pages.at(-1);
+    const tables = [db.products, db.categories, db.customers, db.sales, db.outbox, db.photos, db.meta];
+    await db.transaction('rw', tables, async () => {
+      const unsent = await db.outbox.orderBy('seq').toArray();
+      const unsentSales = new Set(unsent.filter((op) => op.type.startsWith('sale.')).map((op) => op.data['id']));
+      if (full) {
+        await Promise.all([db.products.clear(), db.categories.clear(), db.customers.clear()]);
+        await db.sales.filter((sale) => !unsentSales.has(sale.id)).delete();
+      }
+      const replaced = new Set<string>();
+      for (const page of pages) {
         await db.categories.bulkPut(page.categories);
         await db.products.bulkPut(page.products.map(productFromApi));
         await db.customers.bulkPut(page.customers);
         await db.sales.bulkPut(page.sales.map(saleFromApi));
-        // Put unsent work back on top of the rows that were just replaced.
-        const replaced = new Set<string>(
-          [...page.categories, ...page.products, ...page.customers, ...page.sales].map((row: { id: string }) => row.id),
-        );
-        for (const op of unsent) {
-          if (first && ['category.save', 'product.save', 'customer.save'].includes(op.type)) replaced.add(op.data['id']);
-          await this.apply(op, replaced);
-        }
-        for (const photo of await db.photos.toArray()) await db.products.update(photo.id, { photo: photo.data });
-        const oldest = addDays(indiaDay(), -KEEP_SALES_DAYS);
-        await db.sales.where('sold_at').below(oldest).filter((sale) => !unsentSales.has(sale.id)).delete();
-        const { shop, access, sms, app } = page;
-        await db.setMeta('summary', { shop, access, sms, app });
-        await db.setMeta('version', page.version);
-        if (!page.more) await db.setMeta('ready', true);
-      });
-      if (this.db === db) this.setSummary(page);
-      first = false;
-      since = page.version;
-      if (!page.more) break;
-    }
-    if (this.db === db) this.ready.set(true);
+        for (const row of [...page.categories, ...page.products, ...page.customers, ...page.sales]) replaced.add(row.id);
+      }
+      // Put unsent work back on top of the rows that were just replaced.
+      for (const op of unsent) {
+        if (full && ['category.save', 'product.save', 'customer.save'].includes(op.type)) replaced.add(op.data['id']);
+        await this.apply(op, replaced);
+      }
+      for (const photo of await db.photos.toArray()) await db.products.update(photo.id, { photo: photo.data });
+      const oldest = addDays(indiaDay(), -KEEP_SALES_DAYS);
+      await db.sales.where('sold_at').below(oldest).filter((sale) => !unsentSales.has(sale.id)).delete();
+      const { shop, access, sms, app } = last;
+      await db.setMeta('summary', { shop, access, sms, app });
+      await db.setMeta('version', last.version);
+      if (full) {
+        await db.setMeta('ready', true);
+        await db.meta.delete('needsFull');
+        await db.meta.where('key').startsWith('page:').delete();
+      }
+    });
+    if (this.db === db) this.setSummary(last);
   }
 
   private setSummary({ shop, access, sms, app }: ShopSummary) {

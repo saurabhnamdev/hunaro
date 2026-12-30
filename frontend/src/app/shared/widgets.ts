@@ -246,7 +246,7 @@ export class Qr {
     <div class="flex items-center rounded-xl border-2 border-line bg-white focus-within:border-brand">
       <app-icon name="search" class="ml-3 text-muted" />
       <input class="min-h-12 min-w-0 flex-1 bg-transparent px-2 text-base outline-none" type="search" enterkeyhint="search" autocomplete="off"
-        [(ngModel)]="text" [placeholder]="placeholder()" [attr.aria-label]="placeholder()" (keydown.enter)="enter.emit(text())" />
+        [(ngModel)]="text" [placeholder]="placeholder()" [attr.aria-label]="placeholder()" (keydown.enter)="$event.preventDefault(); enter.emit(text())" />
       @if (voice()) {<app-mic (said)="text.set($event); spoken.emit($event)" />}
       @if (scan()) {<button type="button" class="icon-btn text-brand" (click)="scanning.set(true)" [attr.aria-label]="t('Scan barcode')"><app-icon name="scan" /></button>}
     </div>

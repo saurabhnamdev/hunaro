@@ -29,6 +29,8 @@ const NUMBERS = new Map<string, number>([
   ['पाँच', 5], ['छः', 6], ['छे', 6], ['छ', 6], ['पन्द्रह', 15], ['अट्ठारह', 18], ['आधा', 0.5], ['आधी', 0.5], ['half', 0.5],
   ['पाव', 0.25], ['डेढ़', 1.5], ['ढाई', 2.5],
 ]);
+/** Added to the number that follows: "सवा दो" is 2.25. */
+const EXTRAS = new Map<string, number>([['साढ़े'.normalize('NFC'), 0.5], ['सवा', 0.25], ['पौने', -0.25]]);
 const SCALES = new Map([['hundred', 100], ['सौ', 100], ['thousand', 1000], ['हजार', 1000]]);
 
 const UNIT_WORDS: Record<Unit, string> = {
@@ -86,13 +88,18 @@ function tokenize(text: string): Token[] {
       }
       tokens.push({ kind: 'number', value: Number(word), text });
     } else if (NUMBERS.has(word)) tokens.push({ kind: 'number', value: NUMBERS.get(word)!, text });
-    else if (word === 'साढ़े' || word === 'सवा') {
+    else if (EXTRAS.has(word)) {
+      const extra = EXTRAS.get(word)!;
       const next = same(list[i + 1] ?? '');
+      if (SCALES.has(next) && extra !== 0.5) {
+        tokens.push({ kind: 'number', value: 1 + extra, text }); // "सवा सौ" is 125
+        continue;
+      }
       const base = NUMBERS.get(next) ?? (/^\d+$/.test(next) ? Number(next) : null);
       if (base === null) tokens.push({ kind: 'word', text });
       else {
         i++;
-        tokens.push({ kind: 'number', value: base + (word === 'सवा' ? 0.25 : 0.5), text: `${text} ${list[i]}` });
+        tokens.push({ kind: 'number', value: base + extra, text: `${text} ${list[i]}` });
       }
     } else if (SCALES.has(word)) tokens.push({ kind: 'number', value: SCALES.get(word)!, text });
     else if (UNITS.has(word)) tokens.push({ kind: 'unit', unit: UNITS.get(word)!, text });
@@ -136,7 +143,8 @@ function joinNumbers(tokens: Token[]): Token[] {
   return out;
 }
 
-export function parseItem(text: string): SpokenItem {
+/** With `billing`, a single number is how many ("2 Maggi"); otherwise it is the price ("Bread 40"). */
+export function parseItem(text: string, billing = false): SpokenItem {
   const tokens = tokenize(text);
   const used = new Set<number>();
   const result: SpokenItem = { name: '', qty: null, unit: null, buy: null, sell: null };
@@ -176,7 +184,7 @@ export function parseItem(text: string): SpokenItem {
   const left = priced.filter(({ token, i }) => token.kind === 'number' && !used.has(i));
   const numbers = left.map(({ token }) => (token as { value: number }).value);
   if (!keywords.length && numbers.length) {
-    if (result.qty === null && numbers.length >= 2) result.qty = toMilli(numbers.shift()!);
+    if (result.qty === null && (billing || numbers.length >= 2)) result.qty = toMilli(numbers.shift()!);
     if (numbers.length >= 2) {
       setPrice('buy', numbers[0]);
       setPrice('sell', numbers[1]);
@@ -217,6 +225,12 @@ export class VoiceError extends Error {
   }
 }
 
+/** Joins the pieces a phone reports. Some Android phones repeat everything so far in each piece. */
+export function joinHeard(pieces: string[]): string {
+  return pieces.map((piece) => piece.trim()).filter(Boolean)
+    .reduce((heard, piece) => (piece.toLowerCase().startsWith(heard.toLowerCase()) ? piece : `${heard} ${piece}`), '');
+}
+
 /** Listen for one sentence. `onText` receives words while the person is speaking. */
 export function listen(lang: 'hi' | 'en', onText: (text: string) => void): Listening {
   const Recognition = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
@@ -227,7 +241,7 @@ export function listen(lang: 'hi' | 'en', onText: (text: string) => void): Liste
   const result = new Promise<string>((resolve, reject) => {
     let text = '';
     recognition.onresult = (event: any) => {
-      text = Array.from(event.results as ArrayLike<any>, (r) => r[0].transcript).join(' ').trim();
+      text = joinHeard(Array.from(event.results as ArrayLike<any>, (r) => r[0].transcript));
       onText(text);
     };
     recognition.onerror = (event: any) => {

@@ -31,6 +31,7 @@ export class Plans {
   protected readonly rupees = rupees;
   private api = inject(Api);
   private ui = inject(Ui);
+  private readonly busy = signal(false);
   protected readonly rows = signal<any[]>([]);
   protected readonly form = signal<any>(null);
   protected readonly fields = [{ key: 'name', label: 'Name' }, { key: 'description', label: 'Description' }, { key: 'price', label: 'Price (₹)', mode: 'decimal' }, { key: 'duration_days', label: 'Days', mode: 'numeric' }, { key: 'sms_per_month', label: 'SMS per month', mode: 'numeric' }];
@@ -45,13 +46,11 @@ export class Plans {
   }
   protected async save() {
     const { id, ...data } = this.form();
-    try {
+    await this.ui.once(this.busy, async () => {
       await (id ? this.api.patch(`admin/plans/${id}`, data) : this.api.post('admin/plans', data));
       this.form.set(null);
       await this.load();
-    } catch (error) {
-      this.ui.fail(error);
-    }
+    });
   }
   protected async remove(row: any) {
     this.form.set(null);

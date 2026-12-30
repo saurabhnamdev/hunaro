@@ -92,7 +92,11 @@ export class ManyItems {
     this.update(this.rows().filter((r) => r.key !== key));
   }
 
-  protected async save() {
+  protected save() {
+    return this.ui.once(this.busy, () => this.saveRows());
+  }
+
+  private async saveRows() {
     const rows = this.filled();
     const wrong = rows.find(entryError);
     if (wrong) return this.ui.say(t('Check the numbers for {0}.', wrong.name), 'error');
@@ -102,16 +106,9 @@ export class ManyItems {
       const names = repeated.slice(0, 5).map((r) => r.name).join(', ');
       if (!(await this.ui.ask(t('Some items are already there'), t('{0}\n\nAdd them again as separate items?', names), t('Add anyway')))) return;
     }
-    this.busy.set(true);
-    try {
-      await this.store.addProducts(entriesToProducts(rows.map((r) => ({ ...r, category: this.category() }))));
-      this.update([]);
-      this.ui.say(t('{0} items saved', rows.length));
-      void this.router.navigateByUrl('/shop/items');
-    } catch (error) {
-      this.ui.fail(error);
-    } finally {
-      this.busy.set(false);
-    }
+    await this.store.addProducts(entriesToProducts(rows.map((r) => ({ ...r, category: this.category() }))));
+    this.update([]);
+    this.ui.say(t('{0} items saved', rows.length));
+    await this.router.navigateByUrl('/shop/items');
   }
 }

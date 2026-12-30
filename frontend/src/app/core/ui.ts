@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, WritableSignal, signal } from '@angular/core';
 import { ApiError } from './api';
 import { t } from './i18n';
 import { PlanEnded } from './shop-store';
@@ -29,6 +29,19 @@ export class Ui {
     else {
       if (!(error instanceof ApiError)) console.error(error);
       this.say(t(error instanceof Error ? error.message : 'Something went wrong. Please try again.'), 'error');
+    }
+  }
+
+  /** Runs the work unless it is still running, so a double tap never saves twice. Shows any error. */
+  async once(busy: WritableSignal<boolean>, work: () => Promise<unknown>) {
+    if (busy()) return;
+    busy.set(true);
+    try {
+      await work();
+    } catch (error) {
+      this.fail(error);
+    } finally {
+      busy.set(false);
     }
   }
 

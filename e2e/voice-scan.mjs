@@ -10,7 +10,7 @@ await run('voice-scan', async ({ open, shot, log }) => {
   const page = await open({ permissions: ['camera', 'microphone'] });
   // Chrome's speech service is not available in tests, so its result is simulated.
   await page.addInitScript(() => {
-    window.webkitSpeechRecognition = class {
+    window.SpeechRecognition = window.webkitSpeechRecognition = class {
       start() {
         window.lastSpeechLang = this.lang;
         setTimeout(() => this.onresult({ results: [[{ transcript: window.nextSpeech }]] }), 150);
@@ -44,16 +44,23 @@ await run('voice-scan', async ({ open, shot, log }) => {
   const values = await page.locator('app-entry-rows section').first().locator('input').evaluateAll((all) => all.map((x) => x.value));
   assert.deepEqual(values, ['शर्ट', '12', '350', '500']);
   await shot(page, '2-spoken');
-  await page.getByRole('button', { name: '3 सामान सेव करें' }).click();
+  await page.getByRole('button', { name: '3 सामान सेव करें' }).dblclick();
   await page.getByRole('link', { name: /रूमाल/ }).waitFor();
+  assert.equal(await page.getByRole('link', { name: /रूमाल/ }).count(), 1, 'a double tap saves once');
 
   log('scan a barcode with the camera');
   await page.goto(`${BASE}/shop/items/add`);
   await page.getByRole('button', { name: /बारकोड स्कैन करें/ }).click();
   await page.waitForURL(/items\/new\?barcode=/);
-  assert.equal(await page.locator('#barcode').inputValue(), CODE);
+  await page.waitForFunction((code) => document.querySelector('#barcode')?.value === code, CODE);
   await page.locator('#name').fill('बेल्ट');
   await page.locator('#sell').fill('250');
+  // Leaving by mistake keeps what was typed.
+  await page.getByRole('link', { name: 'वापस' }).click();
+  await page.waitForURL(/items\/add/);
+  await page.goto(`${BASE}/shop/items/new`);
+  await page.getByText('आपने यह सामान सेव नहीं किया था।').waitFor();
+  assert.deepEqual([await page.locator('#name').inputValue(), await page.locator('#barcode').inputValue()], ['बेल्ट', CODE]);
   await page.getByRole('button', { name: 'सेव करें', exact: true }).click();
   await page.getByRole('link', { name: /बेल्ट/ }).waitFor();
 
@@ -61,7 +68,7 @@ await run('voice-scan', async ({ open, shot, log }) => {
   await page.goto(`${BASE}/shop/bill`);
   await page.getByRole('button', { name: 'बारकोड स्कैन करें' }).click();
   await page.getByText('बेल्ट जुड़ गया').waitFor();
-  await say('दो पीस शर्ट', page.getByRole('button', { name: 'बोलें' }));
+  await say('दो शर्ट', page.getByRole('button', { name: 'बोलें' }));
   await page.getByText('2 पीस शर्ट जुड़ गया').waitFor();
   await page.getByRole('button', { name: /2 सामान/ }).click();
   await shot(page, '3-pay');

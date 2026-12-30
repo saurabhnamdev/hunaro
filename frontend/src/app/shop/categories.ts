@@ -69,6 +69,7 @@ export class Categories {
   protected readonly emoji = EMOJI;
   protected readonly store = inject(ShopStore);
   private ui = inject(Ui);
+  private readonly busy = signal(false);
   protected readonly query = signal('');
   protected readonly form = signal<Partial<Category> | null>(null);
   protected readonly tops = computed(() => this.store.categories().filter((c) => !c.parent));
@@ -108,14 +109,12 @@ export class Categories {
     if (!name) return this.ui.say(t('Enter a category name.'), 'error');
     const twin = this.store.categories().find((c) => c.name.toLowerCase() === name.toLowerCase() && c.parent === form.parent && c.id !== form.id);
     if (twin) return this.ui.say(t('This category already exists.'), 'error');
-    try {
+    await this.ui.once(this.busy, async () => {
       if (form.id) await this.store.saveCategory({ id: form.id, name, name_hi: form.name_hi!.trim(), icon: form.icon, parent: form.parent });
       else await this.store.saveCategory({ ...newCategory(this.store, name, form.parent), icon: form.icon });
       this.form.set(null);
       this.ui.say(t('{0} saved', name));
-    } catch (error) {
-      this.ui.fail(error);
-    }
+    });
   }
 
   protected async remove() {

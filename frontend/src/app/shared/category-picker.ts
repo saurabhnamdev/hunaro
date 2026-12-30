@@ -38,6 +38,7 @@ export class CategoryPicker {
   private ui = inject(Ui);
   readonly value = input<string | null>(null);
   readonly picked = output<string | null>();
+  private readonly busy = signal(false);
   protected readonly open = signal(false);
   protected readonly query = signal('');
   protected readonly label = computed(() => categoryPath(this.store, this.value()) || t('Choose a category'));
@@ -59,12 +60,8 @@ export class CategoryPicker {
     this.open.set(false);
     this.query.set('');
   }
-  protected async create() {
-    try {
-      this.choose(await this.store.saveCategory(newCategory(this.store, this.query())));
-    } catch (error) {
-      this.ui.fail(error);
-    }
+  protected create() {
+    return this.ui.once(this.busy, async () => this.choose(await this.store.saveCategory(newCategory(this.store, this.query()))));
   }
 }
 

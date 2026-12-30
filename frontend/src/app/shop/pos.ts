@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { cleanPhone, money, plain, qtyText, toPaise } from '../core/format';
@@ -12,7 +12,7 @@ import { BillView } from '../shared/bill-view';
 import { QtySheet } from '../shared/qty-sheet';
 import { Icon, Qr, SearchBox } from '../shared/widgets';
 import { BillActions } from './bill-actions';
-import { Cart } from './cart';
+import { Cart, cartLine } from './cart';
 
 @Component({
   selector: 'app-pos',
@@ -151,7 +151,11 @@ export class Pos {
     return done && (this.store.sales().find((sale) => sale.id === done.id) ?? done);
   });
   protected readonly editing = signal<{ index: number | null; line: CartLine } | null>(null);
-  protected readonly discountText = signal(this.cart.bill().discount_value ? plain(this.cart.bill().discount_value, 2) : '');
+  /** Keeps what was typed while it still means the same discount. */
+  protected readonly discountText = linkedSignal<number, string>({
+    source: () => this.cart.bill().discount_value,
+    computation: (value, before) => (before && (toPaise(before.value) ?? 0) === value ? before.value : value ? plain(value, 2) : ''),
+  });
 
   protected readonly topCategories = computed(() => {
     const used = new Set(this.store.products().map((p) => this.topOf(p.category)));
@@ -170,17 +174,24 @@ export class Pos {
     return `upi://pay?pa=${encodeURIComponent(shop.upi_id)}&pn=${encodeURIComponent(shop.name)}&am=${(total / 100).toFixed(2)}&cu=INR`;
   });
 
+  constructor() {
+    // Once per visit, when the items have loaded.
+    const refresh = effect(() => {
+      if (!this.store.products().length) return;
+      untracked(() => {
+        if (this.cart.refreshPrices()) this.ui.say(t('Prices in this bill were updated.'));
+      });
+      refresh.destroy();
+    });
+  }
+
   private topOf(id: string | null) {
     const category = id ? this.store.categoryMap().get(id) : undefined;
     return category?.parent ?? category?.id;
   }
 
-  private lineFor(p: Product, qty = 1000): CartLine {
-    return { product: p.id, name: p.name, unit: p.unit, qty, price: p.sell ?? 0, tax_bp: p.tax_bp };
-  }
-
   protected pick(product: Product) {
-    if (LOOSE_UNITS.includes(product.unit) || product.sell === null) this.editing.set({ index: null, line: this.lineFor(product) });
+    if (LOOSE_UNITS.includes(product.unit) || product.sell === null) this.editing.set({ index: null, line: cartLine(product) });
     else this.add(product, 1000);
   }
 
@@ -220,7 +231,7 @@ export class Pos {
 
   /** "2 kilo sugar" adds it straight away when only one item matches. */
   protected onSpoken(text: string) {
-    const spoken = parseItem(text);
+    const spoken = parseItem(text, true);
     const matches = searchProducts(this.store.products(), spoken.name);
     this.query.set(spoken.name || text);
     if (matches.length !== 1 || !spoken.name) return;
@@ -230,7 +241,7 @@ export class Pos {
       if ((spoken.unit === 'g' && product.unit === 'kg') || (spoken.unit === 'ml' && product.unit === 'ltr')) qty = Math.round(qty / 1000);
       else return;
     }
-    if (product.sell === null || !qty) this.editing.set({ index: null, line: this.lineFor(product, qty || 1000) });
+    if (product.sell === null || !qty) this.editing.set({ index: null, line: cartLine(product, qty || 1000) });
     else {
       this.add(product, qty);
       this.ui.say(t('{0} added', `${qtyText(qty)} ${t(product.unit)} ${nameOf(product)}`));
@@ -266,8 +277,7 @@ export class Pos {
     const typed = bill.customer_phone.trim();
     const phone = typed ? cleanPhone(typed) : '';
     if (phone === null) return this.ui.say(t('Enter a valid 10-digit mobile number.'), 'error');
-    this.busy.set(true);
-    try {
+    await this.ui.once(this.busy, async () => {
       const sale = await this.store.createSale({ ...bill, customer_phone: phone });
       this.cart.clear();
       this.discountText.set('');
@@ -275,10 +285,6 @@ export class Pos {
       this.paying.set(false);
       this.done.set(sale);
       window.scrollTo(0, 0);
-    } catch (error) {
-      this.ui.fail(error);
-    } finally {
-      this.busy.set(false);
-    }
+    });
   }
 }

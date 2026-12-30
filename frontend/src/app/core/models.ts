@@ -170,6 +170,7 @@ const ITEM_MONEY = ['price', 'gross', 'discount', 'taxable', 'tax', 'total'];
 
 export function saleFromApi(raw: Raw): Sale {
   const sale: Raw = { ...raw };
+  sale['sold_at'] = new Date(raw['sold_at']).toISOString(); // one format, so text sorting works
   for (const key of SALE_MONEY) sale[key] = bp(raw[key]);
   sale['items'] = raw['items'].map((item: Raw) => {
     const out: Raw = { ...item, product: item['product'] ?? null, qty: toMilli(item['qty']) ?? 0, tax_bp: bp(item['tax_rate']) };

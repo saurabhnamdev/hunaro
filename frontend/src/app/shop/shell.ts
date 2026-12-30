@@ -80,6 +80,7 @@ export class Shell implements OnDestroy {
     if (this.store.problems().length) return { text: t('{0} entries need your attention', this.store.problems().length), link: '/shop/sync' };
     const summary = this.store.summary();
     if (!summary) return null;
+    if (this.store.clockWrong()) return { text: t('The date on this phone is wrong. Correct it in the phone settings.'), link: '/shop/sync' };
     if (!this.store.canWrite()) return { text: t('Your plan has ended. Renew it to save new work.'), link: '/shop/more' };
     if (summary.access.status === 'grace') return { text: t('Your plan has ended. Renew before {0}.', dateText(summary.access.write_until!, false)), link: '/shop/more' };
     return summary.app.announcement ? { text: summary.app.announcement, link: '/shop' } : null;

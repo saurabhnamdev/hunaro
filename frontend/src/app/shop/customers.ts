@@ -44,6 +44,7 @@ export class Customers {
   protected readonly t = t;
   protected readonly store = inject(ShopStore);
   private ui = inject(Ui);
+  private readonly busy = signal(false);
   protected readonly query = signal('');
   protected readonly form = signal<(Partial<Customer> & { name: string; phone: string }) | null>(null);
   protected readonly rows = computed(() => {
@@ -56,12 +57,10 @@ export class Customers {
     const phone = cleanPhone(form.phone);
     if (!phone) return this.ui.say(t('Enter a valid 10-digit mobile number.'), 'error');
     if (this.store.customers().some((c) => c.phone === phone && c.id !== form.id)) return this.ui.say(t('Another customer already has this mobile number.'), 'error');
-    try {
+    await this.ui.once(this.busy, async () => {
       await this.store.saveCustomer({ id: form.id, name: form.name.trim(), phone });
       this.form.set(null);
-    } catch (error) {
-      this.ui.fail(error);
-    }
+    });
   }
 
   protected async remove(id: string) {

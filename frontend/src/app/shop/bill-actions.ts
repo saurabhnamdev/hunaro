@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../core/api';
 import { cleanPhone, money } from '../core/format';
@@ -40,8 +40,11 @@ export class BillActions {
   private api = inject(Api);
   private ui = inject(Ui);
   readonly sale = input.required<Sale>();
-  protected readonly phone = linkedSignal(() => this.sale().customer_phone);
-  protected readonly sent = signal(false);
+  /** Typing is kept when sync brings a new copy of the same bill. */
+  private readonly saleId = computed(() => this.sale().id);
+  protected readonly phone = linkedSignal({ source: this.saleId, computation: () => untracked(this.sale).customer_phone });
+  protected readonly sent = linkedSignal({ source: this.saleId, computation: () => false });
+  private readonly sending = signal(false);
   protected readonly busy = signal(false);
   protected readonly show = signal<'' | 'bill' | 'review'>('');
   protected readonly link = computed(() => billLink(this.sale().share_token));
@@ -63,13 +66,11 @@ export class BillActions {
   protected async sms() {
     const phone = this.number();
     if (!phone) return;
-    try {
+    await this.ui.once(this.sending, async () => {
       await this.store.sendSms(this.sale().id, phone);
       this.sent.set(true);
       this.ui.say(this.store.online() ? t('Sending SMS') : t('SMS will go when you are online'));
-    } catch (error) {
-      this.ui.fail(error);
-    }
+    });
   }
 
   protected phoneSms() {
@@ -83,6 +84,7 @@ export class BillActions {
   }
 
   protected async pdf() {
+    if (this.busy()) return;
     this.busy.set(true);
     try {
       await this.store.sync();

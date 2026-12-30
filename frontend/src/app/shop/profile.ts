@@ -64,6 +64,7 @@ export class Profile {
     const low = toMilli(this.low());
     if (low === null || low < 0) return this.ui.say(t('Enter the quantity.'), 'error');
     const { id: _, type_name: __, google_review_url: ___, ...form } = this.form();
+    if (this.busy()) return;
     this.busy.set(true);
     this.errors.set({});
     try {
@@ -148,10 +149,13 @@ export class Password {
   protected readonly back = this.session.user()?.role === 'admin' ? '/admin' : '/shop/more';
   protected readonly current = signal('');
   protected readonly next = signal('');
+  private busy = false;
   protected readonly show = signal(false);
   protected readonly errors = signal<Record<string, string>>({});
 
   protected async save() {
+    if (this.busy) return;
+    this.busy = true;
     this.errors.set({});
     try {
       await this.session.changePassword(this.current(), this.next());
@@ -160,6 +164,8 @@ export class Password {
     } catch (error) {
       if (error instanceof ApiError && Object.keys(error.fields).length) this.errors.set(error.fields);
       else this.ui.fail(error);
+    } finally {
+      this.busy = false;
     }
   }
 }

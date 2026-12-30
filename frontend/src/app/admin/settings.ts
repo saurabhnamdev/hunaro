@@ -25,6 +25,7 @@ import { Ui } from '../core/ui';
 export class Settings {
   private api = inject(Api);
   private ui = inject(Ui);
+  private readonly busy = signal(false);
   protected readonly form = signal<any>(null);
   protected readonly fields = [
     { key: 'app_name', label: 'App name', help: 'Shown on the sign-in page.' },
@@ -39,12 +40,10 @@ export class Settings {
     this.form.update((form) => ({ ...form, [key]: value }));
   }
   protected async save() {
-    try {
+    await this.ui.once(this.busy, async () => {
       this.form.set(await this.api.patch('admin/settings', this.form()));
       this.ui.say('Saved');
-    } catch (error) {
-      this.ui.fail(error);
-    }
+    });
   }
 }
 

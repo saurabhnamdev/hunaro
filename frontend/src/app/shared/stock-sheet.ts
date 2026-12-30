@@ -46,6 +46,7 @@ export class StockSheet {
     { value: 'count', label: 'Count again', icon: 'list' },
     { value: 'damage', label: 'Spoiled or lost', icon: 'minus' },
   ];
+  private readonly busy = signal(false);
   protected readonly mode = signal<Mode>('purchase');
   protected readonly text = signal('');
   protected readonly buy = signal('');
@@ -70,12 +71,10 @@ export class StockSheet {
     if (delta === null) return this.ui.say(t('Enter the quantity.'), 'error');
     const buy = this.mode() === 'purchase' && this.buy().trim() ? toPaise(this.buy()) : null;
     if (buy !== null && (buy < 0 || buy > 999_999_999_999)) return this.ui.say(t('Enter a valid price.'), 'error');
-    try {
+    await this.ui.once(this.busy, async () => {
       await this.store.adjustStock(this.product().id, delta, this.mode(), buy);
       this.ui.say(t('Stock updated'));
       this.closed.emit();
-    } catch (error) {
-      this.ui.fail(error);
-    }
+    });
   }
 }

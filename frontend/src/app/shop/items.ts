@@ -2,7 +2,6 @@ import { Component, computed, inject, input, linkedSignal, signal } from '@angul
 import { Router, RouterLink } from '@angular/router';
 import { money, qtyText } from '../core/format';
 import { nameOf, otherName, t } from '../core/i18n';
-import { Product } from '../core/models';
 import { searchProducts } from '../core/search';
 import { ShopStore } from '../core/shop-store';
 import { StockSheet } from '../shared/stock-sheet';
@@ -40,7 +39,7 @@ import { Icon, SearchBox } from '../shared/widgets';
                 <span class="text-sm" [class]="p.sell === null ? 'font-semibold text-bad' : 'text-muted'">{{ p.sell === null ? t('Add price') : money(p.sell) + ' / ' + t(p.unit) }}</span>
               </span>
             </a>
-            <button class="mr-3 flex min-h-12 min-w-20 flex-col items-center justify-center rounded-xl border-2 border-line px-2 text-sm font-bold" (click)="stock.set(p)" [attr.aria-label]="t('Change stock') + ' ' + nameOf(p)">
+            <button class="mr-3 flex min-h-12 min-w-20 flex-col items-center justify-center rounded-xl border-2 border-line px-2 text-sm font-bold" (click)="stock.set(p.id)" [attr.aria-label]="t('Change stock') + ' ' + nameOf(p)">
               @if (p.track) {<span class="tabular-nums" [class]="p.stock <= 0 ? 'text-bad' : ''">{{ qty(p.stock) }} {{ t(p.unit) }}</span>
                 @if (p.stock < 0) {<span class="text-xs text-bad">{{ t('Check stock') }}</span>} @else if (store.isLow(p)) {<span class="text-xs text-bad">{{ t('Low') }}</span>}}
               @else {<span class="text-brand">+ {{ t('Stock') }}</span>}
@@ -50,7 +49,7 @@ import { Icon, SearchBox } from '../shared/widgets';
       </ul>
       @if (found().length > limit()) {<button class="btn btn-plain w-full" (click)="limit.set(limit() + 60)">{{ t('Show more') }}</button>}
     </main>
-    @if (stock(); as p) {<app-stock-sheet [product]="p" (closed)="stock.set(null)" />}
+    @if (stockItem(); as p) {<app-stock-sheet [product]="p" (closed)="stock.set('')" />}
   `,
 })
 export class Items {
@@ -71,7 +70,9 @@ export class Items {
   protected readonly top = signal('');
   protected readonly sub = signal('');
   protected readonly limit = signal(60);
-  protected readonly stock = signal<Product | null>(null);
+  protected readonly stock = signal('');
+  /** Always the newest copy, so a count is compared with the right stock. */
+  protected readonly stockItem = computed(() => this.store.productMap().get(this.stock()));
   protected readonly tops = computed(() => this.store.categories().filter((c) => !c.parent));
   protected readonly subs = computed(() => (this.top() ? this.store.categories().filter((c) => c.parent === this.top()) : []));
   protected readonly found = computed(() => {

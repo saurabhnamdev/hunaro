@@ -20,6 +20,8 @@ export class ApiError extends Error {
 export class Api {
   private access = '';
   private refreshing: Promise<any> | null = null;
+  /** The person this device belongs to. Set by Session. */
+  userId: () => number | undefined = () => undefined;
   /** Set when the server ends the session: a code such as "session_ended" or "shop_inactive". */
   readonly ended = signal('');
 
@@ -28,14 +30,14 @@ export class Api {
     if (token) this.ended.set('');
   }
 
-  get<T = any>(path: string, params?: Record<string, string | number | undefined>): Promise<T> {
+  get<T = any>(path: string, params?: Record<string, string | number | undefined>, timeout?: number): Promise<T> {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params ?? {})) if (value !== undefined && value !== '') query.set(key, String(value));
     const text = query.toString();
-    return this.call('GET', text ? `${path}?${text}` : path);
+    return this.call('GET', text ? `${path}?${text}` : path, undefined, timeout);
   }
-  post<T = any>(path: string, body: unknown = {}): Promise<T> {
-    return this.call('POST', path, body);
+  post<T = any>(path: string, body: unknown = {}, timeout?: number): Promise<T> {
+    return this.call('POST', path, body, timeout);
   }
   patch<T = any>(path: string, body: unknown): Promise<T> {
     return this.call('PATCH', path, body);
@@ -59,6 +61,9 @@ export class Api {
     this.refreshing ??= this.send('POST', 'auth/refresh', {}, false)
       .then((response) => response.json())
       .then((data) => {
+        // Somebody else signed in from another tab: never send this person's work as theirs.
+        const mine = this.userId();
+        if (mine !== undefined && data.user.id !== mine) throw new ApiError(401, 'session_ended', 'Please sign in again.');
         this.setAccess(data.access);
         return data;
       })
@@ -71,23 +76,23 @@ export class Api {
     return this.parse(await this.send(method, path, body, false));
   }
 
-  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
-    return this.parse(await this.authorized(method, path, body));
+  private async call<T>(method: string, path: string, body?: unknown, timeout?: number): Promise<T> {
+    return this.parse(await this.authorized(method, path, body, timeout));
   }
 
   private async parse(response: Response) {
     return response.status === 204 ? undefined : response.json();
   }
 
-  private async authorized(method: string, path: string, body?: unknown): Promise<Response> {
+  private async authorized(method: string, path: string, body?: unknown, timeout?: number): Promise<Response> {
     try {
       if (!this.access) await this.refresh();
       try {
-        return await this.send(method, path, body, true);
+        return await this.send(method, path, body, true, timeout);
       } catch (error) {
         if (!(error instanceof ApiError) || error.status !== 401) throw error;
         await this.refresh();
-        return await this.send(method, path, body, true);
+        return await this.send(method, path, body, true, timeout);
       }
     } catch (error) {
       if (error instanceof ApiError && (error.status === 401 || ['shop_inactive', 'account_inactive'].includes(error.code))) {
@@ -98,7 +103,7 @@ export class Api {
     }
   }
 
-  private async send(method: string, path: string, body: unknown, withToken: boolean): Promise<Response> {
+  private async send(method: string, path: string, body: unknown, withToken: boolean, timeout = 25_000): Promise<Response> {
     const headers: Record<string, string> = {};
     if (withToken) headers['Authorization'] = `Bearer ${this.access}`;
     const isForm = body instanceof FormData;
@@ -107,7 +112,7 @@ export class Api {
     try {
       response = await fetch(`/api/${path}`, {
         method, headers, body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
-        credentials: 'same-origin', signal: AbortSignal.timeout(isForm ? 60_000 : 25_000),
+        credentials: 'same-origin', signal: AbortSignal.timeout(isForm ? 60_000 : timeout),
       });
     } catch {
       throw new ApiError(0, 'offline', 'No internet. Please try again when you are connected.');

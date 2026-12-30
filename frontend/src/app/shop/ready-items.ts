@@ -8,6 +8,8 @@ import { Ui } from '../core/ui';
 import { Entry, EntryRows, entriesToProducts, entryError } from '../shared/entry-rows';
 import { Icon, SearchBox } from '../shared/widgets';
 
+const DRAFT = 'readyDraft';
+
 interface ReadyCategory { id: number; parent: number | null; name: string; name_hi: string; icon: string }
 interface ReadyProduct { id: number; category: number; name: string; name_hi: string; unit: Unit }
 interface Catalog { categories: ReadyCategory[]; products: ReadyProduct[] }
@@ -71,6 +73,8 @@ export class ReadyItems {
   protected readonly chosen = signal(new Set<number>());
   protected readonly rows = signal<Entry[]>([]);
   protected readonly busy = signal(false);
+  /** What was typed for each chosen item. Kept when going back, and when the app is closed. */
+  private typed = new Map<number, Entry>();
   protected readonly have = computed(() => new Set(this.store.products().map((p) => p.name.toLowerCase())));
   protected readonly tops = computed(() => this.catalog()?.categories.filter((c) => !c.parent) ?? []);
   protected readonly groups = computed(() => {
@@ -87,6 +91,15 @@ export class ReadyItems {
 
   constructor() {
     void this.load();
+    void this.store.db.getMeta<{ chosen: number[]; typed: Entry[] }>(DRAFT).then((draft) => {
+      if (!draft || this.chosen().size) return;
+      this.typed = new Map(draft.typed.map((row) => [row.key, row]));
+      this.chosen.set(new Set(draft.chosen));
+    });
+  }
+
+  private keepDraft() {
+    void this.store.db.setMeta(DRAFT, { chosen: [...this.chosen()], typed: [...this.typed.values()] });
   }
 
   protected async load() {
@@ -106,11 +119,16 @@ export class ReadyItems {
     const chosen = new Set(this.chosen());
     if (!chosen.delete(id)) chosen.add(id);
     this.chosen.set(chosen);
+    this.keepDraft();
   }
 
   protected next() {
-    const products = this.catalog()!.products.filter((p) => this.chosen().has(p.id));
-    this.rows.set(products.map((p) => ({ key: p.id, name: p.name, name_hi: p.name_hi, category: this.matchCategory(p.category), unit: p.unit, qty: '', buy: '', sell: '' })));
+    const products = this.catalog()!.products.filter((p) => this.chosen().has(p.id) && !this.have().has(p.name.toLowerCase()));
+    this.chosen.set(new Set(products.map((p) => p.id)));
+    this.rows.set(products.map((p) => ({
+      unit: p.unit, qty: '', buy: '', sell: '', ...this.typed.get(p.id),
+      key: p.id, name: p.name, name_hi: p.name_hi, category: this.matchCategory(p.category),
+    })));
     window.scrollTo(0, 0);
   }
 
@@ -128,6 +146,8 @@ export class ReadyItems {
 
   protected change(row: Entry) {
     this.rows.update((rows) => rows.map((r) => (r.key === row.key ? row : r)));
+    this.typed.set(row.key, row);
+    this.keepDraft();
   }
 
   protected removeRow(key: number) {
@@ -138,15 +158,11 @@ export class ReadyItems {
   protected async save() {
     const wrong = this.rows().find(entryError);
     if (wrong) return this.ui.say(t('Check the numbers for {0}.', nameOf(wrong)), 'error');
-    this.busy.set(true);
-    try {
+    await this.ui.once(this.busy, async () => {
       await this.store.addProducts(entriesToProducts(this.rows()));
+      await this.store.db.meta.delete(DRAFT);
       this.ui.say(t('{0} items saved', this.rows().length));
-      void this.router.navigateByUrl('/shop/items');
-    } catch (error) {
-      this.ui.fail(error);
-    } finally {
-      this.busy.set(false);
-    }
+      await this.router.navigateByUrl('/shop/items');
+    });
   }
 }

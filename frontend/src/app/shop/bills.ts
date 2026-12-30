@@ -94,6 +94,7 @@ export class BillPage {
   protected readonly store = inject(ShopStore);
   private api = inject(Api);
   private ui = inject(Ui);
+  private readonly busy = signal(false);
   readonly id = input.required<string>();
   private readonly fetched = signal<Sale | null>(null);
   protected readonly missing = signal(false);
@@ -110,11 +111,10 @@ export class BillPage {
     const sale = this.sale()!;
     const yes = await this.ui.ask(t('Cancel this bill?'), t('The items will go back into stock. This cannot be undone.'), t('Cancel bill'), true);
     if (!yes) return;
-    try {
+    await this.ui.once(this.busy, async () => {
       await this.store.cancelSale(sale);
+      this.fetched.set({ ...sale, status: 'cancelled' });
       this.ui.say(t('Bill cancelled. Stock updated.'));
-    } catch (error) {
-      this.ui.fail(error);
-    }
+    });
   }
 }

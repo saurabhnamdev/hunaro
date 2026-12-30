@@ -121,6 +121,7 @@ export class ShopForm {
   }
 
   protected async save() {
+    if (this.busy()) return;
     this.errors.set({});
     const form = this.form();
     if (!cleanPhone(form['owner_phone'] ?? '')) return this.errors.set({ owner_phone: 'Enter a valid 10-digit mobile number.' });
@@ -173,6 +174,7 @@ export class ShopForm {
   }
 
   protected async pay() {
+    if (this.busy()) return;
     this.busy.set(true);
     try {
       await this.api.post('admin/subscriptions', { ...this.payment(), shop: this.id() });
