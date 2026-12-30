@@ -1,4 +1,4 @@
-# Shop manager for Indian shops
+# Hunaro: shop manager for Indian shops
 
 A web app that a shop owner can install on a phone to keep stock, make bills and see
 reports. It works without internet and in Hindi or English. One installation serves many

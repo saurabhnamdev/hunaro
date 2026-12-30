@@ -13,6 +13,7 @@ import { Cart } from './cart';
   template: `
     <header class="no-print sticky top-0 z-20 bg-brand text-white">
       <div class="mx-auto flex max-w-3xl items-center gap-2 px-4 py-2">
+        <img src="icons/logo.png" alt="Hunaro" width="32" height="32" class="h-8 w-8 shrink-0 rounded-lg bg-white p-0.5" />
         <a routerLink="/shop" class="min-w-0 flex-1 truncate text-lg font-extrabold">{{ store.shop()?.name ?? session.user()?.shop?.name }}</a>
         <a routerLink="/shop/sync" class="flex min-h-10 items-center gap-1.5 rounded-full bg-white/15 px-3 text-sm font-semibold">
           <span class="h-2.5 w-2.5 rounded-full" [class]="status().colour"></span>{{ status().text }}

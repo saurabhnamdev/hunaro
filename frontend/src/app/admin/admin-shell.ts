@@ -10,7 +10,7 @@ import { Icon } from '../shared/widgets';
   template: `
     <div class="lg:flex">
       <aside class="sticky top-0 z-20 bg-brand text-white lg:h-dvh lg:w-60 lg:shrink-0">
-        <div class="flex items-center gap-2 px-4 py-2 lg:py-5"><app-icon name="shop" /><span class="flex-1 text-lg font-extrabold">Super Admin</span>
+        <div class="flex items-center gap-2 px-4 py-2 lg:py-5"><img src="icons/logo.png" alt="" width="40" height="40" class="h-10 w-10 rounded-xl bg-white p-0.5" /><span class="flex-1 text-lg leading-tight font-extrabold">Hunaro<span class="block text-xs font-semibold text-white/80">Super Admin</span></span>
           <button class="icon-btn -mr-2 lg:hidden" (click)="logout()" aria-label="Sign out"><app-icon name="logout" /></button></div>
         <nav class="flex gap-1 overflow-x-auto px-2 pb-2 lg:flex-col" style="scrollbar-width: none" aria-label="Admin menu">
           @for (item of links; track item.link) {

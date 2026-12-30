@@ -5,15 +5,14 @@ import { Api } from '../core/api';
 import { cleanPhone } from '../core/format';
 import { lang, setLang, t } from '../core/i18n';
 import { Session } from '../core/session';
-import { Icon } from '../shared/widgets';
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule, Icon],
+  imports: [FormsModule],
   template: `
     <main class="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 py-8">
       <div class="mb-6 flex items-center gap-3">
-        <span class="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand text-white"><app-icon name="shop" [size]="32" /></span>
+        <img src="icons/logo.png" alt="" width="64" height="64" class="h-16 w-16 rounded-2xl border border-line bg-white p-1" />
         <h1 class="text-3xl font-extrabold">{{ info().name }}</h1>
       </div>
       <div class="mb-6 grid grid-cols-2 gap-2" role="group" aria-label="Language / भाषा">
@@ -45,7 +44,7 @@ export class Login {
   protected readonly setLang = setLang;
   private session = inject(Session);
   private router = inject(Router);
-  protected readonly info = signal({ name: 'Dukaan Saathi', support_phone: '' });
+  protected readonly info = signal({ name: 'Hunaro', support_phone: '' });
   protected readonly phone = signal('');
   protected readonly password = signal('');
   protected readonly show = signal(false);

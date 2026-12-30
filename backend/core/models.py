@@ -75,7 +75,7 @@ class Plan(models.Model):
 
 
 class PlatformSettings(models.Model):
-    app_name = models.CharField(max_length=60, default="Dukaan Saathi")
+    app_name = models.CharField(max_length=60, default="Hunaro")
     support_phone = models.CharField(max_length=20, blank=True)
     grace_days = models.PositiveIntegerField(default=7, validators=[MaxValueValidator(90)])
     sms_enabled = models.BooleanField(default=True)
