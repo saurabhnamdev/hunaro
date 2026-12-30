@@ -23,8 +23,10 @@
 | PDF | fpdf2 + HarfBuzz, so Hindi text is shaped correctly |
 | Deployment | Docker Compose: PostgreSQL, Django, Caddy |
 
-There is no message broker. SMS is written to a table first and sent after the
-transaction commits; `manage.py send_pending_sms` retries failures from cron.
+There is no message broker. SMS is written to a table, and a small worker
+(`manage.py send_pending_sms --loop`) sends it, so a slow provider never delays billing.
+A message is marked `sending` before the call. If no answer comes it becomes `unknown`
+and is never repeated, so a customer does not get the same SMS twice.
 
 ## Tenant isolation (two independent layers)
 
@@ -55,7 +57,10 @@ transaction commits; `manage.py send_pending_sms` retries failures from cron.
   instead of losing the sale.
 * A sale that already happened is never refused for low stock. Stock may go
   negative and is then shown as "needs checking".
-* An operation the server rejects is kept on the device under "Problems".
+* An operation the server rejects is kept on the device under "Problems", and the device
+  downloads everything again. If a whole request fails, entries are sent one at a time, so
+  one bad entry cannot hold up the bills behind it.
+* A full download is replaced in one step when complete, and continues after a break.
 
 ## Billing arithmetic
 
@@ -69,7 +74,10 @@ test suites use `docs/bill-vectors.json`.
 * Access token: 15 minutes, kept in memory. Refresh token: HttpOnly, SameSite=Strict cookie.
 * Tokens carry a `ver` claim. Changing or resetting a password, or deactivating an
   account, invalidates existing sessions.
-* Sign-in is throttled per IP address and per mobile number.
+* Failed sign-ins are limited per mobile number and IP address together (10 an hour), with a
+  much higher limit per number overall. So a stranger cannot lock an owner out.
+* Signing out removes the cookie from that device. A token copied before that stays valid until it
+  expires or the password is changed.
 
 ## Public bill links
 

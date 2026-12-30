@@ -31,18 +31,19 @@ def read_catalog(path):
 
 
 class Command(BaseCommand):
-    help = "Add ready-made shop types, categories, products and plans. Safe to run again."
+    help = "Add ready-made shop types, categories, products and plans to an empty system. Safe to run again."
 
     @transaction.atomic
     def handle(self, *args, **options):
         from django.conf import settings
 
         PlatformSettings.load()
-        for sort, data in enumerate(read_catalog(settings.BASE_DIR / "core/seed_data/catalog.txt")):
-            shop_type, created = ShopType.objects.get_or_create(
-                name=data["name"], defaults={"name_hi": data["name_hi"], "icon": data["icon"], "sort": sort}
-            )
-            if created:  # never overwrite changes made by the Super Admin
+        # Runs at every start, so only fill an empty list: the Super Admin may have renamed or deleted some.
+        if not ShopType.objects.exists():
+            for sort, data in enumerate(read_catalog(settings.BASE_DIR / "core/seed_data/catalog.txt")):
+                shop_type = ShopType.objects.create(
+                    name=data["name"], name_hi=data["name_hi"], icon=data["icon"], sort=sort
+                )
                 self._add(shop_type, data["categories"], None)
         if not Plan.objects.exists():
             Plan.objects.create(name="Free Trial", price=0, duration_days=30, sms_per_month=20,

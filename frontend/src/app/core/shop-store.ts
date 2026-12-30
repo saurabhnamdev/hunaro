@@ -506,7 +506,7 @@ export class ShopStore {
         if (!(await this.isolate(db, batch, error))) throw error;
         continue;
       }
-      this.pushSize = PUSH_SIZE;
+      this.pushSize = Math.min(PUSH_SIZE, this.pushSize * 2); // small after a failure, then grows again
       await db.transaction('rw', [db.outbox, db.problems, db.sales, db.customers, db.meta], async () => {
         for (const [index, op] of batch.entries()) {
           const result = results[index];
@@ -607,10 +607,13 @@ export class ShopStore {
    */
   private async pullAll(db: ShopDb) {
     const pages: any[] = (await db.meta.where('key').startsWith('page:').toArray()).map((row) => row.value);
-    while (pages.at(-1)?.more !== false) {
+    // Always ask at least once, because work may have been sent since the last kept page.
+    let more = true;
+    while (more) {
       const page = await this.fetchPage(pages.at(-1)?.version ?? 0);
       await db.setMeta(`page:${String(pages.length).padStart(5, '0')}`, page);
       pages.push(page);
+      more = page.more;
     }
     await this.saveRows(db, pages, true);
   }

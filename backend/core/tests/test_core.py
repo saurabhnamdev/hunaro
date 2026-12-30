@@ -54,6 +54,16 @@ class AuthTests(ClearCacheMixin, TestCase):
         self.assertEqual(other.get("/api/shop/profile").status_code, 401)
 
 
+class SeedTests(TestCase):
+    def test_restart_keeps_the_admins_changes(self):
+        call_command("seed", stdout=mock.Mock())
+        ShopType.objects.filter(name="Grocery / Kirana").update(name="Kirana")
+        ShopType.objects.get(name="Medical Store").delete()
+        before = ShopType.objects.count()
+        call_command("seed", stdout=mock.Mock())
+        self.assertEqual(ShopType.objects.count(), before)
+
+
 class AdminTests(ClearCacheMixin, TestCase):
     def setUp(self):
         super().setUp()

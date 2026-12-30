@@ -98,6 +98,17 @@ describe('shop data on the phone', () => {
     expect(asked.filter((since) => since === 0)).toHaveLength(1);
   });
 
+  it('does not bring back old data from a finished download that was never saved', async () => {
+    api.add('old');
+    await open();
+    const page = await api.get('', { since: 0 });
+    await store.db.setMeta('page:00000', page);
+    api.add('new');
+    await store.sync(true);
+    expect(await names()).toEqual(['new', 'old']);
+    expect(await store.db.meta.where('key').startsWith('page:').count()).toBe(0);
+  });
+
   it('remembers to download everything after a refusal, even if the app closes first', async () => {
     api.add('real');
     await open();
