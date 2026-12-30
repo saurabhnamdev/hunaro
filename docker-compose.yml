@@ -11,7 +11,7 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./deploy/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "shopapp", "-d", "shopapp"]
+      test: ["CMD", "psql", "-U", "shopapp", "-d", "shopapp", "-c", "SELECT 1"]
       interval: 5s
       retries: 20
   api: &api

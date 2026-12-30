@@ -27,6 +27,9 @@ npm ci
 npx ng serve --proxy-config proxy.conf.json           # http://localhost:4200
 ```
 
+On Windows (PowerShell), use `python -m venv .venv` and `copy .env.example .env`, and write
+`.venv\Scripts\python` instead of `.venv/bin/python`.
+
 Demo sign-ins, all with the password `demo-shop-2026`:
 
 | Who | Mobile number |
