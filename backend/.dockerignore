@@ -1,0 +1,6 @@
+.venv
+.env
+.cache
+media
+__pycache__
+**/tests

@@ -82,6 +82,7 @@ export class Sheet {
 /** Microphone button. Shows what it hears, then emits the sentence. */
 @Component({
   selector: 'app-mic',
+  host: { '[class]': "big() ? 'block' : 'contents'" },
   imports: [Icon],
   template: `
     @if (supported) {

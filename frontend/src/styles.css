@@ -20,6 +20,7 @@
   body { @apply bg-paper text-ink; overscroll-behavior-y: none; }
   button, a, summary, label { touch-action: manipulation; }
   button:not(:disabled), summary { cursor: pointer; }
+  app-search, app-bill-view, app-bill-actions, app-entry-rows, app-category-picker, app-bars, app-qr { display: block; }
   :focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
   input[type='search']::-webkit-search-cancel-button { height: 22px; width: 22px; }
 }

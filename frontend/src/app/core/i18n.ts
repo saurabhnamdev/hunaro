@@ -21,7 +21,15 @@ export function setLang(value: Lang) {
 /** Translate. The English text is the key; {0}, {1} are replaced by the arguments. */
 export function t(text: string, ...args: (string | number)[]): string {
   const template = (lang() === 'hi' ? HINDI[text] : undefined) ?? CODES[text] ?? text;
+  if (args[0] === 1 && lang() === 'en') return t1(template, args);
   return args.length ? template.replace(/\{(\d)\}/g, (_, index) => String(args[+index])) : template;
+}
+
+/** English needs the singular for one: "1 item". Hindi does not change. */
+function t1(template: string, args: (string | number)[]): string {
+  const singular = template.replace(/\{0\}( sold)? (items|bills|entries)( need)?\b/, (_, sold = '', noun, need = '') =>
+    `{0}${sold} ${noun === 'entries' ? 'entry' : noun.slice(0, -1)}${need && ' needs'}`);
+  return singular.replace(/\{(\d)\}/g, (_, index) => String(args[+index]));
 }
 
 /** Show the Hindi name when the app is in Hindi and one exists. */
