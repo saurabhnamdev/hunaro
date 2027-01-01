@@ -36,12 +36,12 @@ import { Cart } from './cart';
     <nav class="no-print fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]" [attr.aria-label]="t('Main menu')">
       <div class="mx-auto grid max-w-3xl grid-cols-5">
         @for (item of tabs; track item.link) {
-          <a [routerLink]="item.link" routerLinkActive="text-brand" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: item.link === '/shop' }"
-            class="relative flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs font-bold text-muted">
+          <a [routerLink]="item.link" routerLinkActive="tab-on" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: item.link === '/shop' }"
+            class="tab">
             @if (item.main) {
-              <span class="-mt-7 flex h-14 w-14 items-center justify-center rounded-full border-4 border-paper bg-brand text-white"><app-icon [name]="item.icon" /></span>
+              <span class="tab-main"><app-icon [name]="item.icon" /></span>
               @if (cart.count()) {<span class="absolute -top-6 right-3 rounded-full bg-accent px-2 text-xs text-ink">{{ cart.count() }}</span>}
-            } @else {<app-icon [name]="item.icon" />}
+            } @else {<span class="tab-icon"><app-icon [name]="item.icon" /></span>}
             {{ t(item.label) }}
           </a>
         }
