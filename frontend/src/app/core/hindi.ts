@@ -239,6 +239,8 @@ export const HINDI: Record<string, string> = {
   'Listening. Tap Done when you finish.': 'सुन रहे हैं। पूरा होने पर "हो गया" दबाएं।',
   'The microphone stopped. Tap Speak to go on.': 'माइक बंद हो गया। आगे बोलने के लिए "बोलें" दबाएं।',
   'For example: Sugar 10 kilo, buy 40, sell 50.': 'जैसे: चीनी 10 किलो, खरीद 40, बेच 50।',
+  'Did you mean {0}?': 'क्या यह {0} है?',
+  'Check this entry.': 'इसे एक बार देख लें।',
   'Edit first': 'पहले बदलें',
   'Say the item name first.': 'पहले सामान का नाम बोलें।',
   'Check the numbers for {0}.': '{0} के अंक देखें।',

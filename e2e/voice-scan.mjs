@@ -25,7 +25,7 @@ await run('voice-scan', async ({ open, shot, log }) => {
       stop() { if (this.continuous) setTimeout(() => this.onend(), 50); }
     };
     window.events = [];
-    window.hear = (text, isFinal = true) => window.mic.onresult({ results: [Object.assign([{ transcript: text }], { isFinal })] });
+    window.hear = (text, isFinal = true) => window.mic.onresult({ results: [Object.assign(text.split('|').map((transcript) => ({ transcript })), { isFinal })] });
     window.speechSynthesis.cancel = () => {};
     window.speechSynthesis.speak = (said) => {
       window.events.push(`${said.lang} ${said.text}`);
@@ -78,6 +78,20 @@ await run('voice-scan', async ({ open, shot, log }) => {
   const values = await page.locator('app-entry-rows section').first().locator('input').evaluateAll((all) => all.map((x) => x.value));
   assert.deepEqual(values, ['शर्ट', '12', '350', '500']);
   assert.equal(await page.locator('app-entry-rows section').count(), 3);
+
+  log('doubtful entries are yellow and can be corrected with a tap');
+  await speak.click();
+  await sheet.getByText('सुन रहे हैं').waitFor();
+  await hear('दुपट 10 पीस खरीद 90 बेच 80|दुपट्टे 10 पीस खरीद 90 बेच 80', true);
+  await pause();
+  await hear('कुर्ता 5 खरीद 200 बैंच 300|कुर्ता 5 खरीद 200 बेच 300', true);
+  assert.match(await sheet.getByRole('listitem').first().innerText(), /कुर्ता[^]*200[^]*300[^]*5/);
+  const yellow = sheet.getByRole('listitem').nth(1);
+  await shot(page, '2-doubt');
+  await yellow.getByRole('button', { name: 'क्या यह दुपट्टा है?' }).click();
+  await yellow.getByText('बेचने का दाम खरीद दाम से कम है।').waitFor();
+  assert.match(await yellow.innerText(), /^दुपट्टा/);
+  await sheet.getByRole('button', { name: 'पहले बदलें' }).click();
 
   log('leaving without saving drops the rows');
   await page.goto(`${BASE}/shop/items/add`);

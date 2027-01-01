@@ -1,6 +1,7 @@
 /** Turns a spoken or typed sentence, in Hindi or English, into product details. */
 import { asciiDigits, toMilli, toPaise } from './format';
 import { Unit } from './models';
+import { Names, distance, soundKey } from './names';
 
 export interface SpokenItem {
   name: string;
@@ -8,6 +9,8 @@ export interface SpokenItem {
   unit: Unit | null;
   buy: number | null;
   sell: number | null;
+  /** "Buy" or "sell" was guessed from a word that only sounds like it. */
+  guessed?: boolean;
 }
 
 const words = (text: string) => text.trim().split(/\s+/);
@@ -71,7 +74,7 @@ const same = (text: string) => text.toLowerCase().normalize('NFC').replace(/ज�
 type Token =
   | { kind: 'number'; value: number; text: string }
   | { kind: 'unit'; unit: Unit; text: string }
-  | { kind: 'buy' | 'sell' | 'filler' | 'word'; text: string };
+  | { kind: 'buy' | 'sell' | 'filler' | 'word'; text: string; guessed?: boolean };
 
 function tokenize(text: string): Token[] {
   const parts = asciiDigits(text)
@@ -160,13 +163,20 @@ export function parseItem(text: string, billing = false): SpokenItem {
  * Several items in one go: "Sugar 10 rice 15 oil 5 litre". A single number is how many.
  * Each piece is what was said between two pauses. Commas also separate items, unless only numbers follow.
  */
-export function parseItems(pieces: string[]): SpokenItem[] {
+export function parseItems(pieces: string[], names?: Names): SpokenItem[] {
   const parts = pieces.flatMap((piece) => asciiDigits(piece).split(/[;।\n]|,(?!\d{2,3}\b)/)).map(tokenize);
-  return splitItems(fixMisheard(parts)).map((tokens) => readItem(tokens, true)).filter((item) => item.name);
+  return splitItems(fixMisheard(parts, names)).map((tokens) => readItem(tokens, true)).filter((item) => item.name);
+}
+
+/** A single unknown word between two amounts, one letter away from "buy" or "sell". */
+function soundsLike(word: string, given: Set<string>): 'buy' | 'sell' | undefined {
+  const near = (list: string) => words(list).some((known) => distance(soundKey(word), soundKey(known)) <= 1);
+  if (given.has('buy') && near('sell bech बेच सेल भेज')) return 'sell';
+  return !given.has('buy') && near('kharid खरीद') ? 'buy' : undefined;
 }
 
 /** "Sugar 10 kilo by 40 cell 50" means buy 40, sell 50. A second "cell 20" after the price is an item. */
-function fixMisheard(parts: Token[][]): Token[][] {
+function fixMisheard(parts: Token[][], names?: Names): Token[][] {
   const isPrice = (token: Token) => token.kind === 'sell' && PRICE.has(same(token.text));
   const all = parts.flat();
   let named = false;
@@ -174,11 +184,20 @@ function fixMisheard(parts: Token[][]): Token[][] {
   let given = new Set<string>(); // prices this item already has
   all.forEach((token, i) => {
     const word = token.kind === 'word' ? same(token.text) : '';
-    const kind = MISHEARD.get(word) ?? (given.has('buy') && MISHEARD_AFTER_BUY.has(word) ? 'sell' : undefined);
-    const after = all.slice(i + 1).find((next) => next.kind !== 'filler' && !isPrice(next));
+    const [after, last] = all.slice(i + 1).filter((next) => next.kind !== 'filler' && !isPrice(next));
+    let kind = MISHEARD.get(word) ?? (given.has('buy') && MISHEARD_AFTER_BUY.has(word) ? 'sell' : undefined);
+    // A word this shop uses in item names is an item, unless a selling price is due.
+    if (kind && names?.has(word) && !(kind === 'sell' && given.has('buy') && MISHEARD.has(word))) kind = undefined;
+    let guessed = false;
+    if (!kind && word && names && !names.has(word) && after?.kind === 'number' && ['number', 'unit'].includes(all[i - 1]?.kind)) {
+      kind = soundsLike(word, given);
+      guessed = !!kind;
+    }
+    // "बीज 5 किलो" has its own quantity, so it is an item.
+    if (last?.kind === 'unit') kind = undefined;
     // With nothing after it, the price is probably still being said.
     if (kind && (named || given.has('buy')) && !given.has(kind) && (after ? after.kind === 'number' : counted)) {
-      token.kind = kind;
+      Object.assign(token, { kind, guessed });
       for (let n = i + 1; n < all.length && all[n] !== after; n++) all[n].kind = 'filler'; // "by price 40"
     }
     if (token.kind === 'word') {
@@ -205,7 +224,7 @@ export function joinRepeats<T extends { item: SpokenItem; indexes: number[] }>(r
     out.push({
       ...row,
       indexes: [...old.indexes, ...row.indexes],
-      item: { name, qty: qty ?? old.item.qty, unit: unit ?? old.item.unit, buy: buy ?? old.item.buy, sell: sell ?? old.item.sell },
+      item: { name, qty: qty ?? old.item.qty, unit: unit ?? old.item.unit, buy: buy ?? old.item.buy, sell: sell ?? old.item.sell, guessed: row.item.guessed },
     });
   }
   return out;
@@ -318,6 +337,7 @@ function readItem(tokens: Token[], billing: boolean): SpokenItem {
     (rest[index - 1]?.i === i - 1 && rest[index + 1]?.i === i + 1 && rest[index + 1].token.kind !== 'filler' && rest[index - 1].token.kind !== 'filler'));
   result.name = name.map(({ token }) => token.text).join(' ').trim();
   result.name = result.name.charAt(0).toUpperCase() + result.name.slice(1);
+  if (tokens.some((token) => 'guessed' in token && token.guessed)) result.guessed = true;
   return result;
 }
 
@@ -342,6 +362,28 @@ export class VoiceError extends Error {
 export function joinHeard(pieces: string[]): string {
   return pieces.map((piece) => piece.trim()).filter(Boolean)
     .reduce((heard, piece) => (piece.toLowerCase().startsWith(heard.toLowerCase()) ? piece : `${heard} ${piece}`), '');
+}
+
+/**
+ * The phone offers several versions of the same words. Takes its first one, unless another is clearly
+ * better: known item names, with "buy" and "sell" understood. Never one with fewer numbers.
+ */
+export function pickBest(choices: string[], before: string[], names?: Names): string {
+  const rate = (choice: string) => {
+    const items = parseItems([...before.slice(-3), choice], names);
+    const numbers = items.flatMap(({ qty, buy, sell }) => [qty, buy, sell]).filter((value) => value !== null).length;
+    const points = items.reduce((sum, item) =>
+      sum + (names?.knows(names.fix(item.name)) ? 3 : -2) + +(item.buy !== null) + +(item.sell !== null) - (item.guessed ? 2 : 0), numbers);
+    return { numbers, points };
+  };
+  if (choices.length < 2) return choices[0];
+  const first = rate(choices[0]);
+  let [best, points] = [choices[0], first.points + 1];
+  for (const choice of choices.slice(1)) {
+    const other = rate(choice);
+    if (other.numbers >= first.numbers && other.points > points) [best, points] = [choice, other.points];
+  }
+  return best;
 }
 
 /** What was said between pauses. Words still being recognised form one last piece. */
@@ -372,6 +414,7 @@ export interface Dictation {
 export function dictate(
   lang: 'hi' | 'en',
   on: { started: () => void; heard: (pieces: string[]) => void; failed: (reason: VoiceError['reason']) => void },
+  pick: (choices: string[], before: string[]) => string = (choices) => choices[0],
 ): Dictation {
   const Recognition = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
   const earlier: string[] = [];
@@ -403,14 +446,26 @@ export function dictate(
     recognition.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
+    recognition.maxAlternatives = 5;
+    const picked = new Map<string, string>(); // results come again with every new word
     recognition.onstart = () => {
       if (!announced && !finished) on.started();
       announced = true;
     };
     recognition.onresult = (event: any) => {
       if (current !== recognition) return;
-      now = heardPieces(Array.from(event.results as ArrayLike<any>, (r) => ({ text: r[0].transcript, final: r.isFinal })));
+      const before = [...earlier];
+      now = heardPieces(Array.from(event.results as ArrayLike<any>, (r, index) => {
+        let text: string = r[0].transcript;
+        if (r.isFinal && r.length > 1) {
+          const choices = Array.from(r as ArrayLike<any>, (choice) => choice.transcript as string);
+          const key = `${index} ${choices.join('|')}`;
+          if (!picked.has(key)) picked.set(key, pick(choices, [...before]));
+          text = picked.get(key)!;
+        }
+        if (r.isFinal) before.push(text);
+        return { text, final: r.isFinal };
+      }));
       on.heard([...earlier, ...now]);
     };
     recognition.onerror = (event: any) => {

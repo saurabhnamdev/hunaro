@@ -1,8 +1,11 @@
 import { Component, OnDestroy, computed, inject, output, signal } from '@angular/core';
+import { Api } from '../core/api';
 import { plain } from '../core/format';
 import { lang, t } from '../core/i18n';
+import { Names } from '../core/names';
+import { ShopStore } from '../core/shop-store';
 import { Ui } from '../core/ui';
-import { Dictation, SpokenItem, VoiceError, dictate, joinRepeats, parseItems, prepareBeep, sayAloud, voiceSupported } from '../core/voice';
+import { Dictation, SpokenItem, VoiceError, dictate, joinRepeats, parseItems, pickBest, prepareBeep, sayAloud, voiceSupported } from '../core/voice';
 import { Icon } from '../shared/widgets';
 
 const PROBLEMS = {
@@ -38,11 +41,16 @@ const PROBLEMS = {
         </div>
         <ul class="mx-auto min-h-0 w-full max-w-3xl flex-1 space-y-2 overflow-y-auto p-4">
           @for (row of newestFirst(); track row.indexes[0]) {
-            <li class="card flex items-center gap-2 py-1 pr-1 pl-4">
+            <li class="card py-1 pr-1 pl-4" [class.bg-warn-soft]="row.doubt" [class.border-accent]="row.doubt">
+              <div class="flex items-center gap-2">
               <span class="min-w-0 flex-1"><span class="block truncate text-lg font-bold">{{ row.item.name }}</span>
                 <span class="text-sm text-muted">{{ row.prices }}</span></span>
               <span class="text-lg font-extrabold text-brand">{{ row.count }}</span>
               <button type="button" class="icon-btn text-muted" (click)="remove(row.indexes, row.item.name)" [attr.aria-label]="t('Remove') + ' ' + row.item.name"><app-icon name="close" [size]="20" /></button>
+              </div>
+              @if (row.suggestion; as name) {
+                <button type="button" class="chip mb-2 border-accent" (click)="rename(row.item.name, name)"><app-icon name="edit" [size]="16" />{{ t('Did you mean {0}?', name) }}</button>
+              } @else if (row.doubt) {<p class="pb-2 text-sm font-semibold"><app-icon name="warning" [size]="16" class="mr-1 align-text-bottom" />{{ row.doubt }}</p>}
             </li>
           }
         </ul>
@@ -66,21 +74,63 @@ export class SpeakItems implements OnDestroy {
   protected readonly pieces = signal<string[]>([]);
   private earlier: string[] = [];
   private readonly removed = signal<ReadonlyMap<number, string>>(new Map());
-  private readonly rows = computed(() => joinRepeats(parseItems(this.pieces()).map((item, index) => ({ item, indexes: [index] }))
-    .filter(({ item, indexes }) => this.removed().get(indexes[0]) !== item.name)));
+  private readonly renamed = signal<ReadonlyMap<string, string>>(new Map());
+  private readonly ready = signal<{ name: string; name_hi: string }[]>([]);
+  /** Words of the shop's own items and the ready list, to check what the phone heard. */
+  private readonly names = computed(() => new Names([...this.store.products(), ...this.ready()].flatMap((p) => [p.name, p.name_hi])));
+  private readonly parsed = computed(() => parseItems(this.pieces(), this.names()));
+  private readonly rows = computed(() => joinRepeats(this.parsed().map((item, index) => ({ item, indexes: [index] }))
+    .filter(({ item, indexes }) => this.removed().get(indexes[0]) !== item.name)
+    .map(({ item, indexes }) => {
+      const name = this.names().fix(item.name);
+      return { item: { ...item, name: this.renamed().get(name) ?? name }, indexes };
+    })));
   protected readonly items = computed(() => this.rows().map(({ item }) => item));
   protected readonly newestFirst = computed(() => this.rows().map(({ item, indexes }) => ({
     item, indexes,
     count: item.qty === null ? '' : `${plain(item.qty, 3)} ${t(item.unit ?? 'pcs')}`,
     prices: `${t('Buy ₹')}${plain(item.buy, 2) || ' —'} · ${t('Sell ₹')}${plain(item.sell, 2) || ' —'}`,
+    suggestion: this.names().suggest(item.name),
+    doubt: this.doubt(item),
   })).reverse());
+  private store = inject(ShopStore);
+  private api = inject(Api);
   private dictation?: Dictation;
   private prompt?: { done: Promise<void>; cancel: () => void };
   private screen?: Promise<{ release(): Promise<void> } | undefined>;
 
+  constructor() {
+    if (this.supported) void this.loadReady();
+  }
+
+  private async loadReady() {
+    try {
+      let list = await this.store.db.getMeta<{ products: { name: string; name_hi: string }[] }>('catalog');
+      if (!list) {
+        list = await this.api.get<{ products: { name: string; name_hi: string }[] }>('shop/catalog');
+        await this.store.db.setMeta('catalog', list);
+      }
+      this.ready.set(list.products);
+    } catch {
+      // Without the ready list, names are checked against the shop's own items only.
+    }
+  }
+
+  /** Why the shopkeeper should look at this entry, or nothing. */
+  private doubt(item: SpokenItem): string {
+    if (this.names().suggest(item.name)) return t('Check this entry.');
+    if (item.buy !== null && item.sell !== null && item.sell < item.buy) return t('The selling price is less than the purchase price.');
+    return item.guessed ? t('Check this entry.') : '';
+  }
+
+  protected rename(from: string, to: string) {
+    this.renamed.update((all) => new Map(all).set(from, to));
+  }
+
   protected async open() {
     this.pieces.set([]);
     this.removed.set(new Map());
+    this.renamed.set(new Map());
     this.state.set('prompt');
     const beep = prepareBeep();
     this.prompt = sayAloud(`${t('Please speak your item entries now.')} ${t('For example: Sugar 10 kilo, buy 40, sell 50.')}`, lang());
@@ -107,12 +157,12 @@ export class SpeakItems implements OnDestroy {
         this.state.set('stopped');
         this.letScreenSleep();
       },
-    });
+    }, (choices, before) => pickBest(choices, [...this.earlier, ...before], this.names()));
   }
 
   protected remove(indexes: number[], name: string) {
-    // Earlier mentions may be written differently ("sugar", "Sugar").
-    const items = parseItems(this.pieces());
+    // By the words as heard, before names are corrected.
+    const items = this.parsed();
     this.removed.update((all) => new Map([...all, ...indexes.map((index): [number, string] => [index, items[index]?.name ?? name])]));
   }
 

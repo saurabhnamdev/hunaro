@@ -2,8 +2,9 @@ import vectors from '../../../../docs/bill-vectors.json';
 import { computeBill } from './billing';
 import { cleanPhone, financialYear, money, newId, newToken, paiseText, plain, toMilli, toPaise } from './format';
 import { Product } from './models';
+import { Names } from './names';
 import { searchProducts } from './search';
-import { dictate, heardPieces, joinHeard, joinRepeats, parseItem, parseItems } from './voice';
+import { dictate, heardPieces, joinHeard, joinRepeats, parseItem, parseItems, pickBest } from './voice';
 
 describe('billing', () => {
   it('matches the server on every shared case', () => {
@@ -135,6 +136,41 @@ describe('speaking many items', () => {
     expect(said(['', true])).toEqual([]);
   });
 
+  describe('with known names', () => {
+    const names = new Names(['Sugar', 'चीनी', 'Basmati Rice', 'बासमती चावल', 'Toor Dal', 'साबुन', 'Table', 'मेज', 'Cell']);
+    const read = (...pieces: string[]) => parseItems(pieces, names).map((i) => [names.fix(i.name), i.qty && i.qty / 1000, i.buy && i.buy / 100, i.sell && i.sell / 100, !!i.guessed]);
+
+    it('corrects spelling, and only suggests when a letter differs', () => {
+      expect(names.fix('चिनी')).toBe('चीनी');
+      expect(names.fix('बासमति चावल')).toBe('बासमती चावल');
+      expect(names.fix('tur dal')).toBe('Toor dal');
+      expect(names.fix('Shugar')).toBe('Shugar');
+      expect(names.suggest('Shugar')).toBe('Sugar');
+      expect(names.suggest('Basmati rise')).toBe('Basmati Rice');
+      expect(names.suggest('Sugar')).toBeNull();
+      expect(names.suggest('Notebook')).toBeNull();
+      expect(new Names(['Kurta', 'Kurti']).suggest('Kurto')).toBeNull(); // two are equally close
+    });
+
+    it('guesses an unknown word between two prices, but not a known item', () => {
+      expect(read('चीनी 10 किलो खरीद 40 भेट 50')).toEqual([['चीनी', 10, 40, 50, true]]);
+      expect(read('चीनी 10 किलो खरीज 40 बेच 50')).toEqual([['चीनी', 10, 40, 50, true]]);
+      expect(read('चीनी 10 किलो खरीद 40 मेज 5')).toEqual([['चीनी', 10, 40, null, false], ['मेज', 5, null, null, false]]);
+      expect(read('sugar 10 kilo cell 20')).toEqual([['Sugar', 10, null, null, false], ['Cell', 20, null, null, false]]);
+      expect(read('sugar 10 kilo buy 40 cell 50')).toEqual([['Sugar', 10, 40, 50, false]]);
+      expect(read('sugar 10 kilo buy 40 bread 5')).toEqual([['Sugar', 10, 40, null, false], ['Bread', 5, null, null, false]]);
+    });
+
+    it('takes the version that makes sense', () => {
+      const pick = (...choices: string[]) => pickBest(choices, [], names);
+      expect(pick('chini 10 kilo buy 40 cellar 50', 'sugar 10 kilo buy 40 sell 50')).toBe('sugar 10 kilo buy 40 sell 50');
+      expect(pick('sugar 10 kilo buy 40 sell 50', 'sugar 10 kilo buy 14 sell 50')).toBe('sugar 10 kilo buy 40 sell 50');
+      expect(pick('sugar 10 notebook 5', 'sugar 10')).toBe('sugar 10 notebook 5');
+      expect(pickBest(['भेंस 50', 'बेच 50'], ['चीनी 10 किलो खरीद 40'], names)).toBe('बेच 50');
+      expect(pick('sugar 10')).toBe('sugar 10');
+    });
+  });
+
   describe('recording', () => {
     let mics: any[];
     beforeEach(() => {
@@ -172,6 +208,16 @@ describe('speaking many items', () => {
       await vi.advanceTimersByTimeAsync(5000);
       expect(mics.length).toBe(count);
       expect(events.failed).not.toHaveBeenCalled();
+    });
+
+    it('offers all versions of finished words once', () => {
+      const pick = vi.fn((choices: string[]) => choices[1]);
+      const events = on();
+      dictate('en', events, pick);
+      const result = Object.assign([{ transcript: 'shoe girl 10' }, { transcript: 'sugar 10' }], { isFinal: true });
+      for (let i = 0; i < 3; i++) mics.at(-1).onresult({ results: [result] });
+      expect(events.heard).toHaveBeenLastCalledWith(['sugar 10']);
+      expect(pick.mock.calls).toEqual([[['shoe girl 10', 'sugar 10'], []]]);
     });
 
     it('stops with a reason when the microphone cannot work', async () => {
