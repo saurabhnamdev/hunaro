@@ -225,7 +225,7 @@ export const HINDI: Record<string, string> = {
   'Delete {0}?': '{0} को हटाएं?',
   'Old bills will not change.': 'पुराने बिल नहीं बदलेंगे।',
   // Many at once
-  'Example: Sugar 10 kilo, buy 40, sell 45': 'जैसे: चीनी 10 किलो, खरीद 40, बेच 45',
+  'Example: Sugar 10 kilo, buy 40, sell 50': 'जैसे: चीनी 10 किलो, खरीद 40, बेच 50',
   'Sugar 10 kg 40 45': 'चीनी 10 किलो 40 45',
   'Name, quantity, buy price, sell price': 'नाम, मात्रा, खरीद दाम, बेचने का दाम',
   'Say or type: name, quantity, buy price, sell price.': 'बोलें या लिखें: नाम, मात्रा, खरीद दाम, बेचने का दाम।',
@@ -238,7 +238,7 @@ export const HINDI: Record<string, string> = {
   'Starting the microphone…': 'माइक चालू हो रहा है…',
   'Listening. Tap Done when you finish.': 'सुन रहे हैं। पूरा होने पर "हो गया" दबाएं।',
   'The microphone stopped. Tap Speak to go on.': 'माइक बंद हो गया। आगे बोलने के लिए "बोलें" दबाएं।',
-  'Example: Sugar 10, Rice 15, Wheat 20, Oil 5': 'जैसे: चीनी 10, चावल 15, गेहूं 20, तेल 5',
+  'For example: Sugar 10 kilo, buy 40, sell 50.': 'जैसे: चीनी 10 किलो, खरीद 40, बेच 50।',
   'Edit first': 'पहले बदलें',
   'Say the item name first.': 'पहले सामान का नाम बोलें।',
   'Check the numbers for {0}.': '{0} के अंक देखें।',

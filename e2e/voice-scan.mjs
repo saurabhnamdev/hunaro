@@ -58,7 +58,7 @@ await run('voice-scan', async ({ open, shot, log }) => {
   };
   await speak.click();
   await sheet.getByText('सुन रहे हैं').waitFor();
-  assert.deepEqual(await page.evaluate(() => window.events), ['hi-IN कृपया अब अपने सामान बोलें।', 'recording', 'beep']);
+  assert.deepEqual(await page.evaluate(() => window.events), ['hi-IN कृपया अब अपने सामान बोलें। जैसे: चीनी 10 किलो, खरीद 40, बेच 50।', 'recording', 'beep']);
   assert.equal(await page.evaluate(() => window.lastSpeechLang), 'hi-IN');
   await hear('सूती कपड़ा पच्चीस', false);
   await sheet.getByRole('listitem').filter({ hasText: '25' }).waitFor();

@@ -93,6 +93,8 @@ describe('speaking many items', () => {
     [['10 kilo sugar 5 kilo rice'], [['Sugar', 10, 'kg', null, null], ['Rice', 5, 'kg', null, null]]],
     [['2 soap 5 oil 3 tata salt'], [['Soap', 2, null, null, null], ['Oil', 5, null, null, null], ['Tata salt', 3, null, null, null]]],
     [['Paracetamol 500 mg 10 strip Tata Salt 1 kg 20 packet sell 28'], [['Paracetamol 500 mg', 10, 'strip', null, null], ['Tata Salt 1 kg', 20, 'pkt', null, 28]]],
+    [['sugar 10kg buy 40 sell 50 rice 15 kg buy 30 sell 38'], [['Sugar', 10, 'kg', 40, 50], ['Rice', 15, 'kg', 30, 38]]],
+    [['चीनी 10 किलो खरीद 40 बेच 50 चावल 15 किलो खरीद 30 बेच 38'], [['चीनी', 10, 'kg', 40, 50], ['चावल', 15, 'kg', 30, 38]]],
     [['rice', 'wheat'], [['Rice', null, null, null, null], ['Wheat', null, null, null, null]]],
     [['10', ''], []],
   ];

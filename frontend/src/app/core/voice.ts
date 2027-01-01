@@ -411,7 +411,7 @@ export function sayAloud(text: string, lang: 'hi' | 'en'): { done: Promise<void>
     };
     utterance.onstart = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => cancel(), 8000);
+      timer = setTimeout(() => cancel(), 15000); // never ended
     };
     utterance.onend = utterance.onerror = end;
   });

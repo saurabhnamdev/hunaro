@@ -34,13 +34,13 @@ const PROBLEMS = {
               <button type="button" class="btn bg-white text-ink" (click)="resume()"><app-icon name="mic" />{{ t('Speak') }}</button>
             }
           }
-          <p class="mt-1 min-h-6 truncate text-white/80" dir="rtl"><bdi>{{ pieces().at(-1) || t('Example: Sugar 10, Rice 15, Wheat 20, Oil 5') }}</bdi></p>
+          <p class="mt-1 min-h-6 truncate text-white/80" dir="rtl"><bdi>{{ pieces().at(-1) || t('Example: Sugar 10 kilo, buy 40, sell 50') }}</bdi></p>
         </div>
         <ul class="mx-auto min-h-0 w-full max-w-3xl flex-1 space-y-2 overflow-y-auto p-4">
           @for (row of newestFirst(); track row.index) {
             <li class="card flex items-center gap-2 py-1 pr-1 pl-4">
               <span class="min-w-0 flex-1"><span class="block truncate text-lg font-bold">{{ row.item.name }}</span>
-                @if (row.prices) {<span class="text-sm text-muted">{{ row.prices }}</span>}</span>
+                <span class="text-sm text-muted">{{ row.prices }}</span></span>
               <span class="text-lg font-extrabold text-brand">{{ row.count }}</span>
               <button type="button" class="icon-btn text-muted" (click)="remove(row.index, row.item.name)" [attr.aria-label]="t('Remove') + ' ' + row.item.name"><app-icon name="close" [size]="20" /></button>
             </li>
@@ -74,7 +74,7 @@ export class SpeakItems implements OnDestroy {
   protected readonly newestFirst = computed(() => this.rows().map(({ item, index }) => ({
     item, index,
     count: item.qty === null ? '' : `${plain(item.qty, 3)} ${t(item.unit ?? 'pcs')}`,
-    prices: [item.buy === null ? '' : `${t('Buy ₹')}${plain(item.buy, 2)}`, item.sell === null ? '' : `${t('Sell ₹')}${plain(item.sell, 2)}`].filter(Boolean).join(' · '),
+    prices: `${t('Buy ₹')}${plain(item.buy, 2) || ' —'} · ${t('Sell ₹')}${plain(item.sell, 2) || ' —'}`,
   })).reverse());
   private dictation?: Dictation;
   private prompt?: { done: Promise<void>; cancel: () => void };
@@ -85,7 +85,7 @@ export class SpeakItems implements OnDestroy {
     this.removed.set(new Map());
     this.state.set('prompt');
     const beep = prepareBeep();
-    this.prompt = sayAloud(t('Please speak your item entries now.'), lang());
+    this.prompt = sayAloud(`${t('Please speak your item entries now.')} ${t('For example: Sugar 10 kilo, buy 40, sell 50.')}`, lang());
     await this.prompt.done;
     if (this.state() === 'prompt') this.listen(beep);
   }
