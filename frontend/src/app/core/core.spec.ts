@@ -95,6 +95,20 @@ describe('speaking many items', () => {
     [['Paracetamol 500 mg 10 strip Tata Salt 1 kg 20 packet sell 28'], [['Paracetamol 500 mg', 10, 'strip', null, null], ['Tata Salt 1 kg', 20, 'pkt', null, 28]]],
     [['sugar 10kg buy 40 sell 50 rice 15 kg buy 30 sell 38'], [['Sugar', 10, 'kg', 40, 50], ['Rice', 15, 'kg', 30, 38]]],
     [['चीनी 10 किलो खरीद 40 बेच 50 चावल 15 किलो खरीद 30 बेच 38'], [['चीनी', 10, 'kg', 40, 50], ['चावल', 15, 'kg', 30, 38]]],
+    // Said quickly, "buy" and "sell" are often heard as other words.
+    [['sugar 10 kg by 40 cell 50 rice 15 kg bye 30 sale 38'], [['Sugar', 10, 'kg', 40, 50], ['Rice', 15, 'kg', 30, 38]]],
+    [['sugar 10 kg', 'by 40', 'cell 50'], [['Sugar', 10, 'kg', 40, 50]]],
+    [['sugar', '10 kg', 'buy', '40', 'sell', '50'], [['Sugar', 10, 'kg', 40, 50]]],
+    [['sugar 10 kg by', '40 cell', '50'], [['Sugar', 10, 'kg', 40, 50]]],
+    [['sugar 10 kg by price 40 cell price 50'], [['Sugar', 10, 'kg', 40, 50]]],
+    [['चीनी 10 किलो बाय 40 सेल 50'], [['चीनी', 10, 'kg', 40, 50]]],
+    [['चीनी 10 किलो', 'बाय 40', 'सेल 50'], [['चीनी', 10, 'kg', 40, 50]]],
+    [['चीनी 10 किलो बाइंग प्राइस 40 सेलिंग प्राइस 50'], [['चीनी', 10, 'kg', 40, 50]]],
+    [['sugar 10 buy 40 sell 50 rice 15 buy 30 sell 38'], [['Sugar', 10, null, 40, 50], ['Rice', 15, null, 30, 38]]],
+    [['sugar 10 kg by'], [['Sugar', 10, 'kg', null, null]]],
+    [['sugar 10 kg by 40 cell'], [['Sugar', 10, 'kg', 40, null]]],
+    [['cell 20 pencil 5'], [['Cell', 20, null, null, null], ['Pencil', 5, null, null, null]]],
+    [['sugar 10 kg buy 40 sell 50 cell 20'], [['Sugar', 10, 'kg', 40, 50], ['Cell', 20, null, null, null]]],
     [['rice', 'wheat'], [['Rice', null, null, null, null], ['Wheat', null, null, null, null]]],
     [['10', ''], []],
   ];
@@ -104,6 +118,7 @@ describe('speaking many items', () => {
     const said = (...all: [string, boolean][]) => heardPieces(all.map(([text, final]) => ({ text, final })));
     expect(said(['sugar 10', true], [' rice 15', true], [' wheat', false], [' 20', false])).toEqual(['sugar 10', 'rice 15', 'wheat 20']);
     expect(said(['sugar', true], ['sugar 10', true], ['sugar 10 rice', true])).toEqual(['sugar 10 rice']);
+    expect(said(['Sugar 10kg', true], ['sugar 10 kg buy', true], ['sugar 10 kg, buy 40', true])).toEqual(['sugar 10 kg, buy 40']);
     expect(said(['', true])).toEqual([]);
   });
 

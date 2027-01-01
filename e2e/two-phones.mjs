@@ -23,6 +23,8 @@ await run('two-phones', async ({ open, shot, log }) => {
   await synced(one);
   const two = await open();
   await signIn(two, '9811100002');
+  // "Saved" already shows while a new phone is still downloading the shop.
+  await two.getByText("Today's sales").first().waitFor();
   await synced(two);
   await cached(one);
   await cached(two);

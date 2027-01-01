@@ -82,7 +82,12 @@ await run('voice-scan', async ({ open, shot, log }) => {
   log('Done saves everything together');
   await speak.click();
   await sheet.getByText('सुन रहे हैं').waitFor();
-  await hear('टोपी 10 मोज़े 15', true);
+  await hear('टोपी 10 पीस', true);
+  await pause();
+  await hear('बाय 40', true);
+  await pause();
+  await hear('सेल 50 मोज़े 15', true);
+  assert.match(await sheet.getByRole('listitem').last().innerText(), /टोपी[^]*40[^]*50[^]*10/);
   await sheet.getByRole('button', { name: 'हो गया (2)' }).dblclick();
   await page.getByText('5 सामान सेव हो गए').waitFor();
   for (const name of [/रूमाल/, /टोपी/, /मोज़े/]) {

@@ -52,10 +52,15 @@ const UNIT_WORDS: Record<Unit, string> = {
 };
 const UNITS = new Map(Object.entries(UNIT_WORDS).flatMap(([unit, list]) => words(list).map((word): [string, Unit] => [word, unit as Unit])));
 
-const BUY = new Set(words('buy buying bought purchase purchased cost kharid खरीद खरीदा खरीदी खरीदने खरीदना लागत'));
-const SELL = new Set(words('sell selling sale sold price rate mrp becho bikri बेच बेचा बेचना बेचने बिक्री दाम भाव रेट कीमत एमआरपी'));
+const BUY = new Set(words('buy buying bought purchase purchased cost kharid kharida kharidi खरीद खरीदा खरीदी खरीदने खरीदना लागत परचेज बाइंग'));
+const SELL = new Set(words('sell selling sale sold price rate mrp bech becha bechna becho bikri सेलिंग प्राइस बेच बेचा बेचना बेचने बिक्री दाम भाव रेट कीमत एमआरपी'));
 // These only mean "sell" on their own. In "purchase price" the other word decides.
-const PRICE = new Set(words('price rate दाम भाव रेट कीमत'));
+const PRICE = new Set(words('price rate प्राइस दाम भाव रेट कीमत'));
+/** What phones write when "buy" and "sell" are said quickly. Only believed after an item and before a number. */
+const MISHEARD = new Map<string, 'buy' | 'sell'>([
+  ...words('by bye bai बाय बाई बाइ').map((word): [string, 'buy'] => [word, 'buy']),
+  ...words('cell cells sel sail सेल सैल').map((word): [string, 'sell'] => [word, 'sell']),
+]);
 // Ignored around numbers, but kept inside a name ("गेहूं का आटा").
 const FILLER = new Set(words('rs rupee rupees रुपये रुपए रुपया रूपये and और at for per each is of in का की के में से है पर वाला वाली'));
 
@@ -145,7 +150,8 @@ function joinNumbers(tokens: Token[]): Token[] {
 
 /** With `billing`, a single number is how many ("2 Maggi"); otherwise it is the price ("Bread 40"). */
 export function parseItem(text: string, billing = false): SpokenItem {
-  return readItem(tokenize(text), billing);
+  const tokens = tokenize(text);
+  return readItem(billing ? tokens : fixMisheard([tokens])[0], billing);
 }
 
 /**
@@ -154,7 +160,32 @@ export function parseItem(text: string, billing = false): SpokenItem {
  */
 export function parseItems(pieces: string[]): SpokenItem[] {
   const parts = pieces.flatMap((piece) => asciiDigits(piece).split(/[;।\n]|,(?!\d{2,3}\b)/)).map(tokenize);
-  return splitItems(parts).map((tokens) => readItem(tokens, true)).filter((item) => item.name);
+  return splitItems(fixMisheard(parts)).map((tokens) => readItem(tokens, true)).filter((item) => item.name);
+}
+
+/** "Sugar 10 kilo by 40 cell 50" means buy 40, sell 50. A second "cell 20" after the price is an item. */
+function fixMisheard(parts: Token[][]): Token[][] {
+  const isPrice = (token: Token) => token.kind === 'sell' && PRICE.has(same(token.text));
+  const all = parts.flat();
+  let named = false;
+  let counted = false;
+  let given = new Set<string>(); // prices this item already has
+  all.forEach((token, i) => {
+    const kind = token.kind === 'word' ? MISHEARD.get(same(token.text)) : undefined;
+    const after = all.slice(i + 1).find((next) => next.kind !== 'filler' && !isPrice(next));
+    // With nothing after it, the price is probably still being said.
+    if (kind && named && !given.has(kind) && (after ? after.kind === 'number' : counted)) {
+      token.kind = kind;
+      for (let n = i + 1; n < all.length && all[n] !== after; n++) all[n].kind = 'filler'; // "by price 40"
+    }
+    if (token.kind === 'word') {
+      named = true;
+      counted = false;
+      given = new Set();
+    } else if (token.kind === 'number') counted = named;
+    else if (token.kind === 'buy' || token.kind === 'sell') given.add(token.kind);
+  });
+  return parts;
 }
 
 function splitItems(parts: Token[][]): Token[][] {
@@ -228,7 +259,8 @@ function readItem(tokens: Token[], billing: boolean): SpokenItem {
 
   if (keywords.length) {
     // "buy 40 sell 45" or "40 में खरीदा 45 में बेचना": whichever comes first sets the order.
-    const step = priced[0].token.kind === 'number' ? -1 : 1;
+    // In "10 buy 40 sell 45" the first number is the quantity, because a number also comes last.
+    const step = priced[0].token.kind === 'number' && priced.at(-1)!.token.kind !== 'number' ? -1 : 1;
     priced.forEach(({ token, i }, index) => {
       const other = priced[index + step];
       if ((token.kind === 'buy' || token.kind === 'sell') && other?.token.kind === 'number') {
@@ -294,7 +326,9 @@ export function heardPieces(results: { text: string; final: boolean }[]): string
   for (const { text: raw, final } of results) {
     const text = raw.trim();
     if (!text) continue;
-    const repeats = (start: string) => !!start && text.toLowerCase().startsWith(start.toLowerCase());
+    // The phone may write "10kg" first and "10 kg" later.
+    const letters = (value: string) => value.toLowerCase().replace(/[\s,.।]/g, '');
+    const repeats = (start: string) => !!letters(start) && letters(text).startsWith(letters(start));
     if (repeats(pieces.join(' '))) pieces = [text];
     else if (repeats(pieces.at(-1) ?? '')) pieces[pieces.length - 1] = text;
     else if (open && !final) pieces[pieces.length - 1] += ` ${text}`;
