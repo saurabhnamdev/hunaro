@@ -53,8 +53,8 @@ await run('voice-scan', async ({ open, shot, log }) => {
   const sheet = page.getByRole('dialog', { name: 'अपने सामान बोलें' });
   const hear = (text, final) => page.evaluate(([words, isFinal]) => window.hear(words, isFinal), [text, final]);
   const pause = async () => { // the browser ends the recording; the app starts it again
-    await page.evaluate(() => { const old = window.mic; old.onend(); });
-    await page.waitForFunction((n) => window.events.filter((e) => e === 'recording').length > n, await page.evaluate(() => window.events.filter((e) => e === 'recording').length));
+    await page.evaluate(() => { window.before = window.mic; window.mic.onend(); });
+    await page.waitForFunction(() => window.mic !== window.before);
   };
   await speak.click();
   await sheet.getByText('सुन रहे हैं').waitFor();
@@ -79,16 +79,25 @@ await run('voice-scan', async ({ open, shot, log }) => {
   assert.deepEqual(values, ['शर्ट', '12', '350', '500']);
   assert.equal(await page.locator('app-entry-rows section').count(), 3);
 
+  log('leaving without saving drops the rows');
+  await page.goto(`${BASE}/shop/items/add`);
+  await page.goto(`${BASE}/shop/items/many`);
+  await speak.waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('app-entry-rows section').count(), 0);
+
   log('Done saves everything together');
   await speak.click();
   await sheet.getByText('सुन रहे हैं').waitFor();
+  await hear('सूती कपड़ा पच्चीस मीटर 80 120 रूमाल 50 पीस 10 20 शर्ट बारह पीस 350 500', true);
+  await pause();
   await hear('टोपी 10 पीस', true);
   await pause();
   await hear('बाय 40', true);
   await pause();
-  await hear('सेल 50 मोज़े 15', true);
-  assert.match(await sheet.getByRole('listitem').last().innerText(), /टोपी[^]*40[^]*50[^]*10/);
-  await sheet.getByRole('button', { name: 'हो गया (2)' }).dblclick();
+  await hear('भेज 50 मोज़े 15', true);
+  assert.match(await sheet.getByRole('listitem').nth(1).innerText(), /टोपी[^]*40[^]*50[^]*10/);
+  await sheet.getByRole('button', { name: 'हो गया (5)' }).dblclick();
   await page.getByText('5 सामान सेव हो गए').waitFor();
   for (const name of [/रूमाल/, /टोपी/, /मोज़े/]) {
     await page.getByRole('link', { name }).waitFor();

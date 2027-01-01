@@ -3,7 +3,7 @@ import { computeBill } from './billing';
 import { cleanPhone, financialYear, money, newId, newToken, paiseText, plain, toMilli, toPaise } from './format';
 import { Product } from './models';
 import { searchProducts } from './search';
-import { dictate, heardPieces, joinHeard, parseItem, parseItems } from './voice';
+import { dictate, heardPieces, joinHeard, joinRepeats, parseItem, parseItems } from './voice';
 
 describe('billing', () => {
   it('matches the server on every shared case', () => {
@@ -107,12 +107,25 @@ describe('speaking many items', () => {
     [['sugar 10 buy 40 sell 50 rice 15 buy 30 sell 38'], [['Sugar', 10, null, 40, 50], ['Rice', 15, null, 30, 38]]],
     [['sugar 10 kg by'], [['Sugar', 10, 'kg', null, null]]],
     [['sugar 10 kg by 40 cell'], [['Sugar', 10, 'kg', 40, null]]],
+    [['चीनी 10 किलो खरीद 40 भेज 50'], [['चीनी', 10, 'kg', 40, 50]]],
+    [['चीनी 10 किलो खरीद 40', 'बीच 50'], [['चीनी', 10, 'kg', 40, 50]]],
+    [['चीनी 10 किलो करीब 40 बीज 50 चावल 5 किलो'], [['चीनी', 10, 'kg', 40, 50], ['चावल', 5, 'kg', null, null]]],
+    [['चीनी 10 किलो बीज 5 किलो'], [['चीनी', 10, 'kg', null, null], ['बीज', 5, 'kg', null, null]]],
+    // From a real phone: the first name was missed and the item was said again.
+    [['10 किलो खरीद 40 भेज 50', 'चीनी 10 किलो खरीद 50', 'बीच 50'], [['चीनी', 10, 'kg', 50, 50]]],
+    [['10 किलो', 'चीनी खरीद 40 बेच 50'], [['चीनी', 10, 'kg', 40, 50]]],
     [['cell 20 pencil 5'], [['Cell', 20, null, null, null], ['Pencil', 5, null, null, null]]],
     [['sugar 10 kg buy 40 sell 50 cell 20'], [['Sugar', 10, 'kg', 40, 50], ['Cell', 20, null, null, null]]],
     [['rice', 'wheat'], [['Rice', null, null, null, null], ['Wheat', null, null, null, null]]],
     [['10', ''], []],
   ];
   for (const [pieces, expected] of lists) it(`splits "${pieces.join(' | ')}"`, () => expect(short(...pieces)).toEqual(expected));
+
+  it('treats an item said twice as one', () => {
+    const rows = (...pieces: string[]) => joinRepeats(parseItems(pieces).map((item, i) => ({ item, indexes: [i] }))).map(({ item, indexes }) => [item.name, item.qty, item.buy, item.sell, indexes]);
+    expect(rows('sugar 10 kg buy 40', 'rice 5', 'Sugar 12 kg sell 50')).toEqual([['Rice', 5000, null, null, [1]], ['Sugar', 12000, 4000, 5000, [0, 2]]]);
+    expect(rows('soap 2 box', 'soap 5 pieces').length).toBe(2);
+  });
 
   it('keeps pauses apart and drops what the phone repeats', () => {
     const said = (...all: [string, boolean][]) => heardPieces(all.map(([text, final]) => ({ text, final })));

@@ -11,8 +11,6 @@ import { Entry, EntryRows, entriesToProducts, entryError } from '../shared/entry
 import { Icon } from '../shared/widgets';
 import { SpeakItems } from './speak-items';
 
-const DRAFT = 'manyDraft';
-
 @Component({
   selector: 'app-many-items',
   imports: [FormsModule, RouterLink, Icon, SpeakItems, EntryRows, CategoryPicker],
@@ -23,7 +21,7 @@ const DRAFT = 'manyDraft';
         <h1 class="text-xl font-extrabold">{{ t('Speak or type many items') }}</h1>
       </div>
       <section class="card space-y-3 p-4">
-        <app-speak-items (heard)="hear($event)" (finished)="spoken($event)" />
+        <app-speak-items (finished)="spoken($event)" />
         <form class="flex gap-2" (ngSubmit)="add(line())">
           <input class="field flex-1" name="line" autocomplete="off" [(ngModel)]="line" [placeholder]="t('Sugar 10 kg 40 45')" [attr.aria-label]="t('Name, quantity, buy price, sell price')" />
           <button class="btn btn-plain" [attr.aria-label]="t('Add')"><app-icon name="plus" /></button>
@@ -50,19 +48,11 @@ export class ManyItems {
   protected readonly category = signal<string | null>(null);
   protected readonly rows = signal<Entry[]>([]);
   protected readonly busy = signal(false);
-  private heard: SpokenItem[] = [];
   protected readonly filled = computed(() => this.rows().filter((row) => row.name.trim()));
 
   constructor() {
-    // Unsaved rows survive a phone call or a closed app.
-    void this.store.db.getMeta<Entry[]>(DRAFT).then((rows) => {
-      if (rows?.length && !this.rows().length) this.rows.set(rows);
-    });
-  }
-
-  private update(rows: Entry[]) {
-    this.rows.set(rows);
-    void this.store.db.setMeta(DRAFT, rows);
+    // Unsaved rows are dropped on leaving. Earlier versions kept them, so clear what they stored.
+    void this.store.db.setMeta('manyDraft', null);
   }
 
   private entry(values: Partial<Entry>): Entry {
@@ -74,7 +64,7 @@ export class ManyItems {
     if (!text.trim()) return;
     const items = parseItems([text]);
     if (!items.length) return this.ui.say(t('Say the item name first.'), 'error');
-    this.update(this.withItems(items));
+    this.rows.set(this.withItems(items));
     this.line.set('');
   }
 
@@ -87,29 +77,22 @@ export class ManyItems {
     return [...added.reverse(), ...this.rows()];
   }
 
-  /** While speaking, only the saved draft changes, so nothing is lost if the app closes. */
-  protected hear(items: SpokenItem[]) {
-    this.heard = items;
-    void this.store.db.setMeta(DRAFT, this.withItems(items));
-  }
-
-  protected spoken(save: boolean) {
-    if (this.heard.length) this.update(this.withItems(this.heard));
-    this.heard = [];
+  protected spoken({ items, save }: { items: SpokenItem[]; save: boolean }) {
+    this.rows.set(this.withItems(items));
     if (save) void this.save();
   }
 
   protected blank() {
-    this.update([...this.rows(), this.entry({})]);
+    this.rows.set([...this.rows(), this.entry({})]);
     setTimeout(() => Array.from(document.querySelectorAll<HTMLInputElement>('app-entry-rows section:last-of-type input'))[0]?.focus());
   }
 
   protected change(row: Entry) {
-    this.update(this.rows().map((r) => (r.key === row.key ? row : r)));
+    this.rows.set(this.rows().map((r) => (r.key === row.key ? row : r)));
   }
 
   protected remove(key: number) {
-    this.update(this.rows().filter((r) => r.key !== key));
+    this.rows.set(this.rows().filter((r) => r.key !== key));
   }
 
   protected save() {
@@ -127,7 +110,7 @@ export class ManyItems {
       if (!(await this.ui.ask(t('Some items are already there'), t('{0}\n\nAdd them again as separate items?', names), t('Add anyway')))) return;
     }
     await this.store.addProducts(entriesToProducts(rows.map((r) => ({ ...r, category: this.category() }))));
-    this.update([]);
+    this.rows.set([]);
     this.ui.say(t('{0} items saved', rows.length));
     await this.router.navigateByUrl('/shop/items');
   }

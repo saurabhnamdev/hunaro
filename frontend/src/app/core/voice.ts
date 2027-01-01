@@ -52,15 +52,17 @@ const UNIT_WORDS: Record<Unit, string> = {
 };
 const UNITS = new Map(Object.entries(UNIT_WORDS).flatMap(([unit, list]) => words(list).map((word): [string, Unit] => [word, unit as Unit])));
 
-const BUY = new Set(words('buy buying bought purchase purchased cost kharid kharida kharidi खरीद खरीदा खरीदी खरीदने खरीदना लागत परचेज बाइंग'));
-const SELL = new Set(words('sell selling sale sold price rate mrp bech becha bechna becho bikri सेलिंग प्राइस बेच बेचा बेचना बेचने बिक्री दाम भाव रेट कीमत एमआरपी'));
+const BUY = new Set(words('buy buying bought purchase purchased cost kharid kharida kharidi खरीद खरीदा खरीदी खरीदने खरीदो खरीदें खरीदना लागत परचेज बाइंग'));
+const SELL = new Set(words('sell selling sale sold price rate mrp bech becha bechna becho bikri सेलिंग प्राइस बेच बेचा बेचना बेचने बेचो बेचें बिक्री दाम भाव रेट कीमत एमआरपी'));
 // These only mean "sell" on their own. In "purchase price" the other word decides.
 const PRICE = new Set(words('price rate प्राइस दाम भाव रेट कीमत'));
 /** What phones write when "buy" and "sell" are said quickly. Only believed after an item and before a number. */
 const MISHEARD = new Map<string, 'buy' | 'sell'>([
-  ...words('by bye bai बाय बाई बाइ').map((word): [string, 'buy'] => [word, 'buy']),
-  ...words('cell cells sel sail सेल सैल').map((word): [string, 'sell'] => [word, 'sell']),
+  ...words('by bye bai बाय बाई बाइ खरीफ करीब गरीब फरीद').map((word): [string, 'buy'] => [word, 'buy']),
+  ...words('cell cells sel sail सेल सैल भेज भेजो भेजा भेजें भेजना बीच बैच बेस बेज').map((word): [string, 'sell'] => [word, 'sell']),
 ]);
+/** These can be real items, so they only mean "sell" right after a buying price. */
+const MISHEARD_AFTER_BUY = new Set(words('batch beach badge page beige बीज पेज मेज वेज वेच विच पेच बच बचे बचा'));
 // Ignored around numbers, but kept inside a name ("गेहूं का आटा").
 const FILLER = new Set(words('rs rupee rupees रुपये रुपए रुपया रूपये and और at for per each is of in का की के में से है पर वाला वाली'));
 
@@ -171,10 +173,11 @@ function fixMisheard(parts: Token[][]): Token[][] {
   let counted = false;
   let given = new Set<string>(); // prices this item already has
   all.forEach((token, i) => {
-    const kind = token.kind === 'word' ? MISHEARD.get(same(token.text)) : undefined;
+    const word = token.kind === 'word' ? same(token.text) : '';
+    const kind = MISHEARD.get(word) ?? (given.has('buy') && MISHEARD_AFTER_BUY.has(word) ? 'sell' : undefined);
     const after = all.slice(i + 1).find((next) => next.kind !== 'filler' && !isPrice(next));
     // With nothing after it, the price is probably still being said.
-    if (kind && named && !given.has(kind) && (after ? after.kind === 'number' : counted)) {
+    if (kind && (named || given.has('buy')) && !given.has(kind) && (after ? after.kind === 'number' : counted)) {
       token.kind = kind;
       for (let n = i + 1; n < all.length && all[n] !== after; n++) all[n].kind = 'filler'; // "by price 40"
     }
@@ -186,6 +189,26 @@ function fixMisheard(parts: Token[][]): Token[][] {
     else if (token.kind === 'buy' || token.kind === 'sell') given.add(token.kind);
   });
   return parts;
+}
+
+/** An item said twice is one item. What was said last counts; anything left out the second time is kept. */
+export function joinRepeats<T extends { item: SpokenItem; indexes: number[] }>(rows: T[]): T[] {
+  const out: T[] = [];
+  for (const row of rows) {
+    const at = out.findIndex(({ item }) => same(item.name) === same(row.item.name) && (!item.unit || !row.item.unit || item.unit === row.item.unit));
+    if (at < 0) {
+      out.push(row);
+      continue;
+    }
+    const [old] = out.splice(at, 1);
+    const { name, qty, unit, buy, sell } = row.item;
+    out.push({
+      ...row,
+      indexes: [...old.indexes, ...row.indexes],
+      item: { name, qty: qty ?? old.item.qty, unit: unit ?? old.item.unit, buy: buy ?? old.item.buy, sell: sell ?? old.item.sell },
+    });
+  }
+  return out;
 }
 
 function splitItems(parts: Token[][]): Token[][] {
@@ -206,7 +229,9 @@ function splitItems(parts: Token[][]): Token[][] {
     }
     const solid = tokens.filter((token) => token.kind !== 'filler');
     const endsWithName = solid.at(-1)?.kind === 'word';
-    let item = loose;
+    // "10 kilo buy 40", then "sugar 10 kilo buy 40": the name was missed, so it was said again.
+    const again = (['unit', 'buy', 'sell'] as const).some((kind) => [loose, tokens].every((list) => list.some((token) => token.kind === kind)));
+    let item = again ? [] : loose;
     loose = [];
     items.push(item);
     let named = false;
@@ -400,7 +425,7 @@ export function dictate(
       if (finished) return;
       quickEnds = now.length || Date.now() - since > 1000 ? 0 : quickEnds + 1;
       if (quickEnds >= 5) fail('nothing');
-      else timer = setTimeout(begin, 100 + quickEnds * 300);
+      else timer = setTimeout(begin, quickEnds * 300);
     };
     try {
       recognition.start();

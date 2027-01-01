@@ -2,7 +2,7 @@ import { Component, OnDestroy, computed, inject, output, signal } from '@angular
 import { plain } from '../core/format';
 import { lang, t } from '../core/i18n';
 import { Ui } from '../core/ui';
-import { Dictation, SpokenItem, VoiceError, dictate, parseItems, prepareBeep, sayAloud, voiceSupported } from '../core/voice';
+import { Dictation, SpokenItem, VoiceError, dictate, joinRepeats, parseItems, prepareBeep, sayAloud, voiceSupported } from '../core/voice';
 import { Icon } from '../shared/widgets';
 
 const PROBLEMS = {
@@ -37,12 +37,12 @@ const PROBLEMS = {
           <p class="mt-1 min-h-6 truncate text-white/80" dir="rtl"><bdi>{{ pieces().at(-1) || t('Example: Sugar 10 kilo, buy 40, sell 50') }}</bdi></p>
         </div>
         <ul class="mx-auto min-h-0 w-full max-w-3xl flex-1 space-y-2 overflow-y-auto p-4">
-          @for (row of newestFirst(); track row.index) {
+          @for (row of newestFirst(); track row.indexes[0]) {
             <li class="card flex items-center gap-2 py-1 pr-1 pl-4">
               <span class="min-w-0 flex-1"><span class="block truncate text-lg font-bold">{{ row.item.name }}</span>
                 <span class="text-sm text-muted">{{ row.prices }}</span></span>
               <span class="text-lg font-extrabold text-brand">{{ row.count }}</span>
-              <button type="button" class="icon-btn text-muted" (click)="remove(row.index, row.item.name)" [attr.aria-label]="t('Remove') + ' ' + row.item.name"><app-icon name="close" [size]="20" /></button>
+              <button type="button" class="icon-btn text-muted" (click)="remove(row.indexes, row.item.name)" [attr.aria-label]="t('Remove') + ' ' + row.item.name"><app-icon name="close" [size]="20" /></button>
             </li>
           }
         </ul>
@@ -57,10 +57,8 @@ const PROBLEMS = {
 export class SpeakItems implements OnDestroy {
   protected readonly t = t;
   private ui = inject(Ui);
-  /** Everything understood so far, each time it changes. */
-  readonly heard = output<SpokenItem[]>();
-  /** The recording is over. True: save the items. False: show them for editing. */
-  readonly finished = output<boolean>();
+  /** The recording is over. Without `save`, the items are shown for editing. */
+  readonly finished = output<{ items: SpokenItem[]; save: boolean }>();
 
   protected readonly supported = voiceSupported();
   protected readonly state = signal<'closed' | 'prompt' | 'starting' | 'listening' | 'stopped' | 'finishing'>('closed');
@@ -68,11 +66,11 @@ export class SpeakItems implements OnDestroy {
   protected readonly pieces = signal<string[]>([]);
   private earlier: string[] = [];
   private readonly removed = signal<ReadonlyMap<number, string>>(new Map());
-  private readonly rows = computed(() => parseItems(this.pieces()).map((item, index) => ({ item, index }))
-    .filter(({ item, index }) => this.removed().get(index) !== item.name));
+  private readonly rows = computed(() => joinRepeats(parseItems(this.pieces()).map((item, index) => ({ item, indexes: [index] }))
+    .filter(({ item, indexes }) => this.removed().get(indexes[0]) !== item.name)));
   protected readonly items = computed(() => this.rows().map(({ item }) => item));
-  protected readonly newestFirst = computed(() => this.rows().map(({ item, index }) => ({
-    item, index,
+  protected readonly newestFirst = computed(() => this.rows().map(({ item, indexes }) => ({
+    item, indexes,
     count: item.qty === null ? '' : `${plain(item.qty, 3)} ${t(item.unit ?? 'pcs')}`,
     prices: `${t('Buy ₹')}${plain(item.buy, 2) || ' —'} · ${t('Sell ₹')}${plain(item.sell, 2) || ' —'}`,
   })).reverse());
@@ -103,10 +101,7 @@ export class SpeakItems implements OnDestroy {
         beep();
         this.state.set('listening');
       },
-      heard: (pieces) => {
-        this.pieces.set([...this.earlier, ...pieces]);
-        this.heard.emit(this.items());
-      },
+      heard: (pieces) => this.pieces.set([...this.earlier, ...pieces]),
       failed: (reason: VoiceError['reason']) => {
         this.problem.set(PROBLEMS[reason]);
         this.state.set('stopped');
@@ -115,9 +110,10 @@ export class SpeakItems implements OnDestroy {
     });
   }
 
-  protected remove(index: number, name: string) {
-    this.removed.update((all) => new Map(all).set(index, name));
-    this.heard.emit(this.items());
+  protected remove(indexes: number[], name: string) {
+    // Earlier mentions may be written differently ("sugar", "Sugar").
+    const items = parseItems(this.pieces());
+    this.removed.update((all) => new Map([...all, ...indexes.map((index): [number, string] => [index, items[index]?.name ?? name])]));
   }
 
   protected async finish(save: boolean) {
@@ -128,7 +124,7 @@ export class SpeakItems implements OnDestroy {
     this.letScreenSleep();
     this.state.set('closed');
     if (save && !this.items().length) this.ui.say(t('Could not hear anything. Please try again.'), 'error');
-    this.finished.emit(save && this.items().length > 0);
+    this.finished.emit({ items: this.items(), save: save && this.items().length > 0 });
   }
 
   /** A phone that locks itself would end the recording. */
