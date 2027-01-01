@@ -3,7 +3,7 @@ import { computeBill } from './billing';
 import { cleanPhone, financialYear, money, newId, newToken, paiseText, plain, toMilli, toPaise } from './format';
 import { Product } from './models';
 import { searchProducts } from './search';
-import { joinHeard, parseItem } from './voice';
+import { dictate, heardPieces, joinHeard, parseItem, parseItems } from './voice';
 
 describe('billing', () => {
   it('matches the server on every shared case', () => {
@@ -77,6 +77,91 @@ describe('voice entry', () => {
       });
     });
   }
+});
+
+describe('speaking many items', () => {
+  const short = (...pieces: string[]) => parseItems(pieces).map((i) => [i.name, i.qty === null ? null : i.qty / 1000, i.unit, i.buy && i.buy / 100, i.sell && i.sell / 100]);
+  const four = [['Sugar', 10, null, null, null], ['Rice', 15, null, null, null], ['Wheat', 20, null, null, null], ['Oil', 5, null, null, null]];
+  const lists: [string[], unknown[][]][] = [
+    [['Sugar 10, Rice 15, Wheat 20, Oil 5.'], four],
+    [['sugar 10 rice 15 wheat 20 oil 5'], four],
+    [['sugar ten and rice fifteen', 'wheat twenty', 'oil', 'five'], four],
+    [['चीनी दस चावल पंद्रह किलो और तेल 5 लीटर'], [['चीनी', 10, null, null, null], ['चावल', 15, 'kg', null, null], ['तेल', 5, 'ltr', null, null]]],
+    [['Sugar 10 kilo, buy 40, sell 45, rice 1,500 kg 50 60'], [['Sugar', 10, 'kg', 40, 45], ['Rice', 1500, 'kg', 50, 60]]],
+    [['sugar 10 kilo', 'buy 40 sell 45 rice 15'], [['Sugar', 10, 'kg', 40, 45], ['Rice', 15, null, null, null]]],
+    [['चीनी 10 किलो 40 में खरीदा 45 में बेचना है चावल 5'], [['चीनी', 10, 'kg', 40, 45], ['चावल', 5, null, null, null]]],
+    [['10 kilo sugar 5 kilo rice'], [['Sugar', 10, 'kg', null, null], ['Rice', 5, 'kg', null, null]]],
+    [['2 soap 5 oil 3 tata salt'], [['Soap', 2, null, null, null], ['Oil', 5, null, null, null], ['Tata salt', 3, null, null, null]]],
+    [['Paracetamol 500 mg 10 strip Tata Salt 1 kg 20 packet sell 28'], [['Paracetamol 500 mg', 10, 'strip', null, null], ['Tata Salt 1 kg', 20, 'pkt', null, 28]]],
+    [['rice', 'wheat'], [['Rice', null, null, null, null], ['Wheat', null, null, null, null]]],
+    [['10', ''], []],
+  ];
+  for (const [pieces, expected] of lists) it(`splits "${pieces.join(' | ')}"`, () => expect(short(...pieces)).toEqual(expected));
+
+  it('keeps pauses apart and drops what the phone repeats', () => {
+    const said = (...all: [string, boolean][]) => heardPieces(all.map(([text, final]) => ({ text, final })));
+    expect(said(['sugar 10', true], [' rice 15', true], [' wheat', false], [' 20', false])).toEqual(['sugar 10', 'rice 15', 'wheat 20']);
+    expect(said(['sugar', true], ['sugar 10', true], ['sugar 10 rice', true])).toEqual(['sugar 10 rice']);
+    expect(said(['', true])).toEqual([]);
+  });
+
+  describe('recording', () => {
+    let mics: any[];
+    beforeEach(() => {
+      vi.useFakeTimers();
+      mics = [];
+      (window as any).SpeechRecognition = class {
+        constructor() { mics.push(this); }
+        start() { (this as any).onstart(); }
+        stop() { (this as any).onend(); }
+      };
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      delete (window as any).SpeechRecognition;
+    });
+    const hear = (text: string, isFinal = true) => mics.at(-1).onresult({ results: [Object.assign([{ transcript: text }], { isFinal })] });
+    const on = () => ({ started: vi.fn(), heard: vi.fn(), failed: vi.fn() });
+
+    it('goes on through pauses until it is stopped', async () => {
+      const events = on();
+      const dictation = dictate('en', events);
+      hear('sugar 10');
+      mics.at(-1).onend();
+      for (let i = 0; i < 20; i++) { // long silences
+        await vi.advanceTimersByTimeAsync(8000);
+        mics.at(-1).onerror({ error: 'no-speech' });
+        mics.at(-1).onend();
+      }
+      await vi.advanceTimersByTimeAsync(200);
+      hear('rice 15', false);
+      expect(events.heard).toHaveBeenLastCalledWith(['sugar 10', 'rice 15']);
+      expect(events.started).toHaveBeenCalledTimes(1);
+      const count = mics.length;
+      await dictation.stop();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(mics.length).toBe(count);
+      expect(events.failed).not.toHaveBeenCalled();
+    });
+
+    it('stops with a reason when the microphone cannot work', async () => {
+      const blocked = on();
+      dictate('hi', blocked);
+      mics.at(-1).onerror({ error: 'not-allowed' });
+      mics.at(-1).onend();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(blocked.failed.mock.calls).toEqual([['blocked']]);
+      expect(mics.length).toBe(1);
+
+      const broken = on();
+      dictate('hi', broken);
+      for (let i = 0; i < 5; i++) {
+        mics.at(-1).onend();
+        await vi.advanceTimersByTimeAsync(2000 * +(i === 4) + 100 + (i + 1) * 300);
+      }
+      expect(broken.failed.mock.calls).toEqual([['nothing']]);
+    });
+  });
 });
 
 describe('voice billing', () => {

@@ -5,16 +5,17 @@ import { plain } from '../core/format';
 import { t } from '../core/i18n';
 import { ShopStore } from '../core/shop-store';
 import { Ui } from '../core/ui';
-import { parseItem } from '../core/voice';
+import { SpokenItem, parseItems } from '../core/voice';
 import { CategoryPicker } from '../shared/category-picker';
 import { Entry, EntryRows, entriesToProducts, entryError } from '../shared/entry-rows';
-import { Icon, Mic } from '../shared/widgets';
+import { Icon } from '../shared/widgets';
+import { SpeakItems } from './speak-items';
 
 const DRAFT = 'manyDraft';
 
 @Component({
   selector: 'app-many-items',
-  imports: [FormsModule, RouterLink, Icon, Mic, EntryRows, CategoryPicker],
+  imports: [FormsModule, RouterLink, Icon, SpeakItems, EntryRows, CategoryPicker],
   template: `
     <main class="page space-y-3 pb-48">
       <div class="flex items-center gap-1">
@@ -22,7 +23,7 @@ const DRAFT = 'manyDraft';
         <h1 class="text-xl font-extrabold">{{ t('Speak or type many items') }}</h1>
       </div>
       <section class="card space-y-3 p-4">
-        <app-mic [big]="true" [hint]="t('Example: Sugar 10 kilo, buy 40, sell 45')" (said)="add($event)" />
+        <app-speak-items (heard)="hear($event)" (finished)="spoken($event)" />
         <form class="flex gap-2" (ngSubmit)="add(line())">
           <input class="field flex-1" name="line" autocomplete="off" [(ngModel)]="line" [placeholder]="t('Sugar 10 kg 40 45')" [attr.aria-label]="t('Name, quantity, buy price, sell price')" />
           <button class="btn btn-plain" [attr.aria-label]="t('Add')"><app-icon name="plus" /></button>
@@ -49,6 +50,7 @@ export class ManyItems {
   protected readonly category = signal<string | null>(null);
   protected readonly rows = signal<Entry[]>([]);
   protected readonly busy = signal(false);
+  private heard: SpokenItem[] = [];
   protected readonly filled = computed(() => this.rows().filter((row) => row.name.trim()));
 
   constructor() {
@@ -70,13 +72,31 @@ export class ManyItems {
 
   protected add(text: string) {
     if (!text.trim()) return;
-    const item = parseItem(text);
-    if (!item.name) return this.ui.say(t('Say the item name first.'), 'error');
-    this.update([
-      this.entry({ name: item.name.slice(0, 120), unit: item.unit ?? 'pcs', qty: plain(item.qty, 3), buy: plain(item.buy, 2), sell: plain(item.sell, 2) }),
-      ...this.rows(),
-    ]);
+    const items = parseItems([text]);
+    if (!items.length) return this.ui.say(t('Say the item name first.'), 'error');
+    this.update(this.withItems(items));
     this.line.set('');
+  }
+
+  /** New items go on top, the latest first. */
+  private withItems(items: SpokenItem[]): Entry[] {
+    const key = this.entry({}).key;
+    const added = items.map((item, index) => this.entry({
+      key: key + index, name: item.name.slice(0, 120), unit: item.unit ?? 'pcs', qty: plain(item.qty, 3), buy: plain(item.buy, 2), sell: plain(item.sell, 2),
+    }));
+    return [...added.reverse(), ...this.rows()];
+  }
+
+  /** While speaking, only the saved draft changes, so nothing is lost if the app closes. */
+  protected hear(items: SpokenItem[]) {
+    this.heard = items;
+    void this.store.db.setMeta(DRAFT, this.withItems(items));
+  }
+
+  protected spoken(save: boolean) {
+    if (this.heard.length) this.update(this.withItems(this.heard));
+    this.heard = [];
+    if (save) void this.save();
   }
 
   protected blank() {

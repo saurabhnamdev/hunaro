@@ -13,11 +13,26 @@ await run('voice-scan', async ({ open, shot, log }) => {
     window.SpeechRecognition = window.webkitSpeechRecognition = class {
       start() {
         window.lastSpeechLang = this.lang;
+        if (this.continuous) {
+          window.events.push('recording');
+          window.mic = this;
+          this.onstart();
+          return;
+        }
         setTimeout(() => this.onresult({ results: [[{ transcript: window.nextSpeech }]] }), 150);
         setTimeout(() => this.onend(), 300);
       }
-      stop() {}
+      stop() { if (this.continuous) setTimeout(() => this.onend(), 50); }
     };
+    window.events = [];
+    window.hear = (text, isFinal = true) => window.mic.onresult({ results: [Object.assign([{ transcript: text }], { isFinal })] });
+    window.speechSynthesis.cancel = () => {};
+    window.speechSynthesis.speak = (said) => {
+      window.events.push(`${said.lang} ${said.text}`);
+      setTimeout(() => { said.onstart(); said.onend(); }, 200);
+    };
+    const tone = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) { window.events.push('beep'); return tone.apply(this, args); };
   });
   const say = async (text, button) => {
     await page.evaluate((value) => { window.nextSpeech = value; }, text);
@@ -32,21 +47,48 @@ await run('voice-scan', async ({ open, shot, log }) => {
   await page.getByText('आज की बिक्री').waitFor();
   await shot(page, '1-home');
 
-  log('speak three items');
+  log('speak many items in one recording');
   await page.goto(`${BASE}/shop/items/many`);
   const speak = page.getByRole('button', { name: 'बोलें' }).first();
-  for (const text of ['सूती कपड़ा पच्चीस मीटर खरीद दाम 80 बेचने का दाम 120', 'रूमाल 50 पीस 10 में खरीदा 20 में बेचना', 'शर्ट बारह पीस 350 500']) {
-    await say(text, speak);
-    await page.locator(`input`).first().waitFor();
-    await page.waitForFunction((n) => document.querySelectorAll('app-entry-rows section').length === n, ['सूती', 'रूमाल', 'शर्ट'].findIndex((w) => text.startsWith(w)) + 1);
-  }
+  const sheet = page.getByRole('dialog', { name: 'अपने सामान बोलें' });
+  const hear = (text, final) => page.evaluate(([words, isFinal]) => window.hear(words, isFinal), [text, final]);
+  const pause = async () => { // the browser ends the recording; the app starts it again
+    await page.evaluate(() => { const old = window.mic; old.onend(); });
+    await page.waitForFunction((n) => window.events.filter((e) => e === 'recording').length > n, await page.evaluate(() => window.events.filter((e) => e === 'recording').length));
+  };
+  await speak.click();
+  await sheet.getByText('सुन रहे हैं').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.events), ['hi-IN कृपया अब अपने सामान बोलें।', 'recording', 'beep']);
   assert.equal(await page.evaluate(() => window.lastSpeechLang), 'hi-IN');
+  await hear('सूती कपड़ा पच्चीस', false);
+  await sheet.getByRole('listitem').filter({ hasText: '25' }).waitFor();
+  await hear('सूती कपड़ा पच्चीस मीटर खरीद दाम 80 बेचने का दाम 120 रूमाल 50 पीस 10 में खरीदा 20 में बेचना', true);
+  await pause();
+  await hear('चम्मच 5', true);
+  await pause();
+  await hear('शर्ट बारह पीस 350 500', false);
+  await sheet.getByRole('button', { name: 'हो गया (4)' }).waitFor();
+  await sheet.getByRole('button', { name: 'हटाएं चम्मच' }).click();
+  assert.match(await sheet.getByRole('listitem').first().innerText(), /शर्ट[^]*350[^]*500[^]*12/);
+  await shot(page, '2-spoken');
+
+  log('edit first: nothing is saved yet');
+  await sheet.getByRole('button', { name: 'पहले बदलें' }).click();
+  await sheet.waitFor({ state: 'detached' });
   const values = await page.locator('app-entry-rows section').first().locator('input').evaluateAll((all) => all.map((x) => x.value));
   assert.deepEqual(values, ['शर्ट', '12', '350', '500']);
-  await shot(page, '2-spoken');
-  await page.getByRole('button', { name: '3 सामान सेव करें' }).dblclick();
-  await page.getByRole('link', { name: /रूमाल/ }).waitFor();
-  assert.equal(await page.getByRole('link', { name: /रूमाल/ }).count(), 1, 'a double tap saves once');
+  assert.equal(await page.locator('app-entry-rows section').count(), 3);
+
+  log('Done saves everything together');
+  await speak.click();
+  await sheet.getByText('सुन रहे हैं').waitFor();
+  await hear('टोपी 10 मोज़े 15', true);
+  await sheet.getByRole('button', { name: 'हो गया (2)' }).dblclick();
+  await page.getByText('5 सामान सेव हो गए').waitFor();
+  for (const name of [/रूमाल/, /टोपी/, /मोज़े/]) {
+    await page.getByRole('link', { name }).waitFor();
+    assert.equal(await page.getByRole('link', { name }).count(), 1, 'a double tap saves once');
+  }
 
   log('scan a barcode with the camera');
   await page.goto(`${BASE}/shop/items/add`);

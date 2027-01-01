@@ -145,7 +145,63 @@ function joinNumbers(tokens: Token[]): Token[] {
 
 /** With `billing`, a single number is how many ("2 Maggi"); otherwise it is the price ("Bread 40"). */
 export function parseItem(text: string, billing = false): SpokenItem {
-  const tokens = tokenize(text);
+  return readItem(tokenize(text), billing);
+}
+
+/**
+ * Several items in one go: "Sugar 10 rice 15 oil 5 litre". A single number is how many.
+ * Each piece is what was said between two pauses. Commas also separate items, unless only numbers follow.
+ */
+export function parseItems(pieces: string[]): SpokenItem[] {
+  const parts = pieces.flatMap((piece) => asciiDigits(piece).split(/[;।\n]|,(?!\d{2,3}\b)/)).map(tokenize);
+  return splitItems(parts).map((tokens) => readItem(tokens, true)).filter((item) => item.name);
+}
+
+function splitItems(parts: Token[][]): Token[][] {
+  const items: Token[][] = [];
+  let loose: Token[] = []; // numbers said before any name
+  for (const part of parts) {
+    let tokens = part;
+    // "Sugar 10 kilo", pause, "buy 40 sell 45 rice 15": the prices belong to the sugar.
+    const name = part.findIndex((token) => token.kind === 'word');
+    if (items.length && name > 0 && (part[0].kind === 'buy' || part[0].kind === 'sell') && part.slice(0, name).some((token) => token.kind === 'number')) {
+      items.at(-1)!.push(...part.slice(0, name));
+      tokens = part.slice(name);
+    }
+    if (!tokens.some((token) => token.kind === 'word')) {
+      // "Sugar 10 kilo", pause, "buy 40": still the same item.
+      (items.at(-1) ?? loose).push(...tokens);
+      continue;
+    }
+    const solid = tokens.filter((token) => token.kind !== 'filler');
+    const endsWithName = solid.at(-1)?.kind === 'word';
+    let item = loose;
+    loose = [];
+    items.push(item);
+    let named = false;
+    let counted = false; // a number came after the name
+    let numberFirst = solid[0].kind === 'number';
+    for (const token of tokens) {
+      const at = solid.indexOf(token);
+      const [before, next, afterNext] = [solid[at - 1]?.kind, solid[at + 1]?.kind, solid[at + 2]?.kind];
+      const nextName = token.kind === 'word' && counted && !/^\d/.test(token.text);
+      // "10 kilo sugar 5 kilo rice" and "2 soap 5 oil"
+      const nextCount = token.kind === 'number' && numberFirst && before !== 'buy' && before !== 'sell' &&
+        ((next === 'unit' && afterNext === 'word') || (next === 'word' && endsWithName));
+      if (named && (nextName || nextCount)) {
+        items.push((item = []));
+        named = counted = false;
+        numberFirst = nextCount;
+      }
+      item.push(token);
+      if (token.kind === 'word') named = true;
+      else if (token.kind === 'number' && named) counted = true;
+    }
+  }
+  return items;
+}
+
+function readItem(tokens: Token[], billing: boolean): SpokenItem {
   const used = new Set<number>();
   const result: SpokenItem = { name: '', qty: null, unit: null, buy: null, sell: null };
 
@@ -229,6 +285,158 @@ export class VoiceError extends Error {
 export function joinHeard(pieces: string[]): string {
   return pieces.map((piece) => piece.trim()).filter(Boolean)
     .reduce((heard, piece) => (piece.toLowerCase().startsWith(heard.toLowerCase()) ? piece : `${heard} ${piece}`), '');
+}
+
+/** What was said between pauses. Words still being recognised form one last piece. */
+export function heardPieces(results: { text: string; final: boolean }[]): string[] {
+  let pieces: string[] = [];
+  let open = false;
+  for (const { text: raw, final } of results) {
+    const text = raw.trim();
+    if (!text) continue;
+    const repeats = (start: string) => !!start && text.toLowerCase().startsWith(start.toLowerCase());
+    if (repeats(pieces.join(' '))) pieces = [text];
+    else if (repeats(pieces.at(-1) ?? '')) pieces[pieces.length - 1] = text;
+    else if (open && !final) pieces[pieces.length - 1] += ` ${text}`;
+    else pieces.push(text);
+    open = !final;
+  }
+  return pieces;
+}
+
+export interface Dictation {
+  /** Ends the recording. Resolves when the last words have arrived. */
+  stop(): Promise<void>;
+}
+
+/** Listens until stop() is called. Browsers end a recording after a pause, so it is started again each time. */
+export function dictate(
+  lang: 'hi' | 'en',
+  on: { started: () => void; heard: (pieces: string[]) => void; failed: (reason: VoiceError['reason']) => void },
+): Dictation {
+  const Recognition = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
+  const earlier: string[] = [];
+  let current: any = null;
+  let finished = false;
+  let announced = false;
+  let quickEnds = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let ended: (() => void) | undefined;
+
+  const finish = () => {
+    finished = true;
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', begin);
+  };
+  const fail = (reason: VoiceError['reason']) => {
+    if (finished) return;
+    finish();
+    on.failed(reason);
+  };
+  function begin() {
+    // In the background the microphone stays off. Coming back starts it again.
+    if (finished || current || document.hidden) return;
+    clearTimeout(timer);
+    const recognition = new Recognition();
+    const since = Date.now();
+    let now: string[] = [];
+    current = recognition;
+    recognition.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+    recognition.onstart = () => {
+      if (!announced && !finished) on.started();
+      announced = true;
+    };
+    recognition.onresult = (event: any) => {
+      if (current !== recognition) return;
+      now = heardPieces(Array.from(event.results as ArrayLike<any>, (r) => ({ text: r[0].transcript, final: r.isFinal })));
+      on.heard([...earlier, ...now]);
+    };
+    recognition.onerror = (event: any) => {
+      if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(event.error)) fail('blocked');
+      else if (event.error === 'network') fail('network');
+    };
+    recognition.onend = () => {
+      if (current !== recognition) return;
+      current = null;
+      earlier.push(...now);
+      ended?.();
+      if (finished) return;
+      quickEnds = now.length || Date.now() - since > 1000 ? 0 : quickEnds + 1;
+      if (quickEnds >= 5) fail('nothing');
+      else timer = setTimeout(begin, 100 + quickEnds * 300);
+    };
+    try {
+      recognition.start();
+    } catch {
+      recognition.onend();
+    }
+  }
+  document.addEventListener('visibilitychange', begin);
+  begin();
+  return {
+    async stop() {
+      finish();
+      if (!current) return;
+      const last = new Promise<void>((resolve) => (ended = resolve));
+      current.stop();
+      await Promise.race([last, new Promise((resolve) => setTimeout(resolve, 1500))]);
+      current?.abort?.();
+      current = null;
+    },
+  };
+}
+
+/** Says a sentence aloud. Goes on without it when the phone has no voice for the language. */
+export function sayAloud(text: string, lang: 'hi' | 'en'): { done: Promise<void>; cancel: () => void } {
+  const speech = window.speechSynthesis;
+  if (!speech) return { done: Promise.resolve(), cancel: () => undefined };
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
+  const voices = speech.getVoices().filter((voice) => voice.lang.toLowerCase().startsWith(lang));
+  const voice = voices.find((v) => v.lang.replace('_', '-') === utterance.lang) ?? voices[0];
+  if (voice) utterance.voice = voice;
+  let cancel = () => speech.cancel();
+  const done = new Promise<void>((resolve) => {
+    let timer = setTimeout(() => cancel(), 2500); // never started
+    const end = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    cancel = () => {
+      speech.cancel();
+      end();
+    };
+    utterance.onstart = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => cancel(), 8000);
+    };
+    utterance.onend = utterance.onerror = end;
+  });
+  speech.cancel();
+  speech.speak(utterance);
+  return { done, cancel: () => cancel() };
+}
+
+/** Call from a tap, so the phone allows the sound. The result plays one short beep. */
+export function prepareBeep(): () => void {
+  const Context = window.AudioContext ?? (window as any).webkitAudioContext;
+  if (!Context) return () => undefined;
+  const audio: AudioContext = new Context();
+  void audio.resume().catch(() => undefined);
+  return () => {
+    const tone = audio.createOscillator();
+    const volume = audio.createGain();
+    tone.frequency.value = 880;
+    volume.gain.setValueAtTime(0.3, audio.currentTime);
+    volume.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.25);
+    tone.connect(volume).connect(audio.destination);
+    tone.onended = () => void audio.close();
+    tone.start();
+    tone.stop(audio.currentTime + 0.25);
+  };
 }
 
 /** Listen for one sentence. `onText` receives words while the person is speaking. */
