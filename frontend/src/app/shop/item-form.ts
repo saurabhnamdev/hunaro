@@ -53,9 +53,9 @@ const DRAFT = 'itemDraft';
               @if (!allUnits()) {<button type="button" class="chip" (click)="allUnits.set(true)">{{ t('More') }}…</button>}</div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
-            <div><label class="label" for="buy">{{ t('Purchase price') }} (₹)</label><input id="buy" name="buy" class="field text-xl font-bold" inputmode="decimal" [ngModel]="form().buy" (ngModelChange)="set({ buy: $event })" /></div>
-            <div><label class="label" for="sell">{{ t('Selling price') }} (₹)</label><input id="sell" name="sell" class="field text-xl font-bold" inputmode="decimal" [ngModel]="form().sell" (ngModelChange)="set({ sell: $event })" /></div>
+          <div class="grid grid-cols-2 items-end gap-3">
+            <div><label class="label" for="buy">{{ t('Purchase price') }} (₹ / {{ t(form().unit) }})</label><input id="buy" name="buy" class="field text-xl font-bold" inputmode="decimal" [ngModel]="form().buy" (ngModelChange)="set({ buy: $event })" /></div>
+            <div><label class="label" for="sell">{{ t('Selling price') }} (₹ / {{ t(form().unit) }})</label><input id="sell" name="sell" class="field text-xl font-bold" inputmode="decimal" [ngModel]="form().sell" (ngModelChange)="set({ sell: $event })" /></div>
           </div>
           @if (loss()) {<p class="rounded-xl bg-warn-soft p-3 font-semibold">{{ t('The selling price is less than the purchase price.') }}</p>}
 

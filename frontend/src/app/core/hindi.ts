@@ -238,6 +238,7 @@ export const HINDI: Record<string, string> = {
   'Starting the microphone…': 'माइक चालू हो रहा है…',
   'Listening. Tap Done when you finish.': 'सुन रहे हैं। पूरा होने पर "हो गया" दबाएं।',
   'The microphone stopped. Tap Speak to go on.': 'माइक बंद हो गया। आगे बोलने के लिए "बोलें" दबाएं।',
+  'Say the price for 1 kilo or 1 piece.': 'दाम 1 किलो या 1 पीस का बोलें।',
   'For example: Sugar 10 kilo, buy 40, sell 50.': 'जैसे: चीनी 10 किलो, खरीद 40, बेच 50।',
   'Did you mean {0}?': 'क्या यह {0} है?',
   'Check this entry.': 'इसे एक बार देख लें।',

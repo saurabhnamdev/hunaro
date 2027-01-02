@@ -89,7 +89,7 @@ export class SpeakItems implements OnDestroy {
   protected readonly newestFirst = computed(() => this.rows().map(({ item, indexes }) => ({
     item, indexes,
     count: item.qty === null ? '' : `${plain(item.qty, 3)} ${t(item.unit ?? 'pcs')}`,
-    prices: `${t('Buy ₹')}${plain(item.buy, 2) || ' —'} · ${t('Sell ₹')}${plain(item.sell, 2) || ' —'}`,
+    prices: `${t('Buy ₹')}${this.each(item.buy, item)} · ${t('Sell ₹')}${this.each(item.sell, item)}`,
     suggestion: this.names().suggest(item.name),
     doubt: this.doubt(item),
   })).reverse());
@@ -116,6 +116,11 @@ export class SpeakItems implements OnDestroy {
     }
   }
 
+  /** Prices are for one unit, so the unit is always shown: "50 / kg". */
+  private each(price: number | null, item: SpokenItem): string {
+    return price === null ? ' —' : `${plain(price, 2)} / ${t(item.unit ?? 'pcs')}`;
+  }
+
   /** Why the shopkeeper should look at this entry, or nothing. */
   private doubt(item: SpokenItem): string {
     if (this.names().suggest(item.name)) return t('Check this entry.');
@@ -133,7 +138,7 @@ export class SpeakItems implements OnDestroy {
     this.renamed.set(new Map());
     this.state.set('prompt');
     const beep = prepareBeep();
-    this.prompt = sayAloud(`${t('Please speak your item entries now.')} ${t('For example: Sugar 10 kilo, buy 40, sell 50.')}`, lang());
+    this.prompt = sayAloud(`${t('Please speak your item entries now.')} ${t('For example: Sugar 10 kilo, buy 40, sell 50.')} ${t('Say the price for 1 kilo or 1 piece.')}`, lang());
     await this.prompt.done;
     if (this.state() === 'prompt') this.listen(beep);
   }

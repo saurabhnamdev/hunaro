@@ -41,7 +41,7 @@ export function entryError(row: Entry): 'qty' | 'buy' | 'sell' | null {
         </div>
         <div class="grid grid-cols-3 gap-2">
           @for (box of boxes; track box.key) {
-            <label><span class="label">{{ t(box.label) }}</span><input class="field px-2 text-lg font-bold" [class.border-bad]="error(row) === box.key" inputmode="decimal" [ngModel]="row[box.key]" (ngModelChange)="change(row, box.make($event))" (keydown.enter)="next($event)" /></label>
+            <label class="flex flex-col justify-end"><span class="label">{{ t(box.label) }}{{ box.key === 'qty' ? '' : ' / ' + t(row.unit) }}</span><input class="field px-2 text-lg font-bold" [class.border-bad]="error(row) === box.key" inputmode="decimal" [ngModel]="row[box.key]" (ngModelChange)="change(row, box.make($event))" (keydown.enter)="next($event)" /></label>
           }
         </div>
       </section>

@@ -58,7 +58,7 @@ await run('voice-scan', async ({ open, shot, log }) => {
   };
   await speak.click();
   await sheet.getByText('सुन रहे हैं').waitFor();
-  assert.deepEqual(await page.evaluate(() => window.events), ['hi-IN कृपया अब अपने सामान बोलें। जैसे: चीनी 10 किलो, खरीद 40, बेच 50।', 'recording', 'beep']);
+  assert.deepEqual(await page.evaluate(() => window.events), ['hi-IN कृपया अब अपने सामान बोलें। जैसे: चीनी 10 किलो, खरीद 40, बेच 50। दाम 1 किलो या 1 पीस का बोलें।', 'recording', 'beep']);
   assert.equal(await page.evaluate(() => window.lastSpeechLang), 'hi-IN');
   await hear('सूती कपड़ा पच्चीस', false);
   await sheet.getByRole('listitem').filter({ hasText: '25' }).waitFor();
@@ -69,12 +69,13 @@ await run('voice-scan', async ({ open, shot, log }) => {
   await hear('शर्ट बारह पीस 350 500', false);
   await sheet.getByRole('button', { name: 'हो गया (4)' }).waitFor();
   await sheet.getByRole('button', { name: 'हटाएं चम्मच' }).click();
-  assert.match(await sheet.getByRole('listitem').first().innerText(), /शर्ट[^]*350[^]*500[^]*12/);
+  assert.match(await sheet.getByRole('listitem').first().innerText(), /शर्ट[^]*350 \/ पीस[^]*500 \/ पीस[^]*12/);
   await shot(page, '2-spoken');
 
   log('edit first: nothing is saved yet');
   await sheet.getByRole('button', { name: 'पहले बदलें' }).click();
   await sheet.waitFor({ state: 'detached' });
+  await shot(page, '2-edit');
   const values = await page.locator('app-entry-rows section').first().locator('input').evaluateAll((all) => all.map((x) => x.value));
   assert.deepEqual(values, ['शर्ट', '12', '350', '500']);
   assert.equal(await page.locator('app-entry-rows section').count(), 3);
@@ -125,6 +126,7 @@ await run('voice-scan', async ({ open, shot, log }) => {
   await page.waitForFunction((code) => document.querySelector('#barcode')?.value === code, CODE);
   await page.locator('#name').fill('बेल्ट');
   await page.locator('#sell').fill('250');
+  await shot(page, '2-form');
   // Leaving by mistake keeps what was typed.
   await page.getByRole('link', { name: 'वापस' }).click();
   await page.waitForURL(/items\/add/);

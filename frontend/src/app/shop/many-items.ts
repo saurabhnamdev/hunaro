@@ -26,7 +26,7 @@ import { SpeakItems } from './speak-items';
           <input class="field flex-1" name="line" autocomplete="off" [(ngModel)]="line" [placeholder]="t('Sugar 10 kg 40 45')" [attr.aria-label]="t('Name, quantity, buy price, sell price')" />
           <button class="btn btn-plain" [attr.aria-label]="t('Add')"><app-icon name="plus" /></button>
         </form>
-        <p class="text-sm text-muted">{{ t('Say or type: name, quantity, buy price, sell price.') }}</p>
+        <p class="text-sm text-muted">{{ t('Say or type: name, quantity, buy price, sell price.') }} {{ t('Say the price for 1 kilo or 1 piece.') }}</p>
         <div><span class="label">{{ t('Put these items in') }}</span><app-category-picker [value]="category()" (picked)="category.set($event)" /></div>
       </section>
       <app-entry-rows [rows]="rows()" (changed)="change($event)" (removed)="remove($event)" />
